@@ -39,7 +39,7 @@ The Worker is named `vless-serverless-hop1`. An existing Worker with that name i
 | Setting | Meaning |
 |---|---|
 | Address | Domain or IP to connect to. Defaults to your Worker domain. |
-| Spoof SNI | Domain used for SNI spoofing and as the connection target. Empty means Address. Not used when Address is an IP, or when the value equals the Worker domain. |
+| Spoof SNI | Domain used for SNI spoofing; also the connection target when Address is a domain. With a domain Address, empty means Address. With an IP Address, you must enter a domain, and the app still connects to the IP. Not used when the value equals the Worker domain. |
 | Spoof method | Passed to Magic V2Ray as `spoofMethod`. Default: `decoy222`. |
 
 The real SNI and WebSocket `Host` are always your Worker domain.

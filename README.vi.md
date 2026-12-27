@@ -39,7 +39,7 @@ Worker có tên `vless-serverless-hop1`. Nếu đã có Worker trùng tên, nó 
 | Mục | Ý nghĩa |
 |---|---|
 | Address | Domain hoặc IP để kết nối tới. Mặc định là domain Worker của bạn. |
-| Spoof SNI | Domain dùng để giả SNI, đồng thời là đích kết nối. Để trống nghĩa là dùng Address. Không áp dụng khi Address là IP, hoặc khi giá trị trùng domain Worker. |
+| Spoof SNI | Domain dùng để giả SNI; cũng là đích kết nối khi Address là domain. Khi Address là domain, để trống nghĩa là dùng Address. Khi Address là IP, bắt buộc nhập domain, và ứng dụng vẫn kết nối tới IP. Không áp dụng khi giá trị trùng domain Worker. |
 | Spoof method | Được truyền cho Magic V2Ray qua `spoofMethod`. Mặc định: `decoy222`. |
 
 SNI thật và `Host` của WebSocket luôn là domain Worker.

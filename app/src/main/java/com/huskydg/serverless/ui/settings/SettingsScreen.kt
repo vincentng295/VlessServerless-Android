@@ -64,62 +64,59 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             HorizontalDivider()
             Spacer(Modifier.height(20.dp))
 
-            AnimatedVisibility(visible = !isIp) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Spoof SNI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Switch(
-                            checked = spoofEnabled,
-                            onCheckedChange = {
-                                spoofEnabled = it
-                                store.spoofEnabled = it
-                            }
+            Column {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Spoof SNI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Switch(
+                        checked = spoofEnabled,
+                        onCheckedChange = {
+                            spoofEnabled = it
+                            store.spoofEnabled = it
+                        }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                AnimatedVisibility(visible = spoofEnabled) {
+                    Column {
+                        OutlinedTextField(
+                            value = spoofDomain,
+                            onValueChange = {
+                                spoofDomain = it
+                                store.spoofDomain = it
+                            },
+                            label = { Text(stringResource(if (isIp) R.string.spoof_label_ip else R.string.spoof_label)) },
+                            isError = isIp && spoofDomain.isBlank(),
+                            placeholder = { Text("www.speedtest.net") },
+                            supportingText = {
+                                Text(
+                                    stringResource(
+                                        when {
+                                            !isIp -> R.string.spoof_help
+                                            spoofDomain.isBlank() -> R.string.spoof_required
+                                            else -> R.string.spoof_help_ip
+                                        }
+                                    )
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = spoofMethod,
+                            onValueChange = {
+                                spoofMethod = it
+                                store.spoofMethod = it
+                            },
+                            label = { Text("Spoof method") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    AnimatedVisibility(visible = spoofEnabled) {
-                        Column {
-                            OutlinedTextField(
-                                value = spoofDomain,
-                                onValueChange = {
-                                    spoofDomain = it
-                                    store.spoofDomain = it
-                                },
-                                label = { Text(stringResource(R.string.spoof_label)) },
-                                placeholder = { Text("www.speedtest.net") },
-                                supportingText = {
-                                    Text(
-                                        stringResource(R.string.spoof_help)
-                                    )
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = spoofMethod,
-                                onValueChange = {
-                                    spoofMethod = it
-                                    store.spoofMethod = it
-                                },
-                                label = { Text("Spoof method") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
                 }
-            }
-
-            if (isIp) {
-                Text(
-                    stringResource(R.string.spoof_hidden),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
             }
 
             Spacer(Modifier.height(24.dp))

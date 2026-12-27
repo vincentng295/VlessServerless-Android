@@ -149,7 +149,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
             address = address,
             uuid = store.hop1Uuid,
             spoofEnabled = store.spoofEnabled,
-            spoofDomain = store.spoofDomain ?: address,
+            spoofDomain = store.spoofDomain.orEmpty(),
             spoofMethod = store.spoofMethod,
             workerDomain = store.workerDomain
         )

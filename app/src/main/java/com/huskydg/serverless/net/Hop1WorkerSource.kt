@@ -82,9 +82,10 @@ export default {
         const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
         const address = clean(q.get('address')) || host;
         const spoof = clean(q.get('spoof'));
+        const isIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
         const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
         const vless =
-          `vless://${'$'}{rawUuid}@${'$'}{useSpoof ? spoof : address}:443` +
+          `vless://${'$'}{rawUuid}@${'$'}{useSpoof && !isIp ? spoof : address}:443` +
           `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(host)}` +
           `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(host)}&path=%2F` +
           (useSpoof

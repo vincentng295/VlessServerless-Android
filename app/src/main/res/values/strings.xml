@@ -20,12 +20,14 @@
     <string name="connect">Connect</string>
     <string name="back">Back</string>
     <string name="server_address_title">Server address</string>
-    <string name="server_address_help">Enter a domain (e.g. worker-domain.workers.dev) or an IP. With an IP, Spoof SNI is turned off.</string>
+    <string name="server_address_help">Enter a domain (e.g. worker-domain.workers.dev) or an IP. With an IP, enter a Spoof SNI domain to use spoofing.</string>
     <string name="detected_ip">Detected: IP address</string>
     <string name="detected_domain">Detected: domain</string>
     <string name="spoof_label">Spoof SNI domain (empty = use Address)</string>
     <string name="spoof_help">When set, the app connects to this domain instead of Address. SNI/Host is always the Worker domain.</string>
-    <string name="spoof_hidden">Spoof SNI is hidden because Address is an IP.</string>
+    <string name="spoof_label_ip">Spoof SNI domain (required)</string>
+    <string name="spoof_help_ip">The app connects to the IP and spoofs this domain. SNI/Host is always the Worker domain.</string>
+    <string name="spoof_required">Enter a domain, or spoofing stays off.</string>
     <string name="worker_info">Worker details</string>
     <string name="cf_account">Cloudflare account</string>
     <string name="log_out">Log out</string>

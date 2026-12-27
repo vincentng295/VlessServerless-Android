@@ -6,7 +6,8 @@ import java.util.regex.Pattern
 
 /**
  * Builds the Worker's VLESS URI. `sni` and the WebSocket `host` are always the Worker domain.
- * The dial target (before the `:443`) is the Address, or the Spoof SNI domain when spoofing.
+ * The dial target (before the `:443`) is the Address. When spoofing with a domain Address it is the
+ * Spoof SNI domain instead.
  */
 object HopUriBuilder {
 
@@ -32,9 +33,9 @@ object HopUriBuilder {
     data class Hop1Settings(
         val address: String,
         val uuid: String,
-        /** Only consulted when [address] is a domain; ignored for IP literals. */
+        /** Turns Spoof SNI on or off. */
         val spoofEnabled: Boolean,
-        /** Defaults to [address] when blank. */
+        /** When blank, [address] is used if it is a domain; an IP literal gets no spoofing. */
         val spoofDomain: String,
         val spoofMethod: String,
         /** The deployed Worker's domain; spoofing it with itself is pointless. */
@@ -42,13 +43,19 @@ object HopUriBuilder {
     )
 
     /**
-     * The Spoof SNI actually in effect, or null when spoofing is not used. A blank field means
-     * "use Address". Off for IP addresses, and when it equals the Worker domain (the real SNI).
+     * The Spoof SNI actually in effect, or null when spoofing is not used. With a domain Address a
+     * blank field means "use Address"; with an IP Address a domain must be entered. Off when it
+     * equals the Worker domain (the real SNI).
      */
     fun effectiveSpoof(settings: Hop1Settings): String? {
+        if (!settings.spoofEnabled) return null
         val address = settings.address.trim()
-        if (!settings.spoofEnabled || isIpLiteral(address)) return null
-        val spoof = settings.spoofDomain.trim().ifEmpty { address }
+        val entered = settings.spoofDomain.trim()
+        val spoof = if (isIpLiteral(address)) {
+            entered.takeUnless { it.isEmpty() || isIpLiteral(it) } ?: return null
+        } else {
+            entered.ifEmpty { address }
+        }
         val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
         return spoof.takeUnless { it.equals(worker, ignoreCase = true) }
     }
@@ -57,9 +64,9 @@ object HopUriBuilder {
         val address = settings.address.trim()
         require(address.isNotEmpty()) { "Hop1 address must not be empty" }
 
-        // When spoofing, the Spoof SNI domain is also the dial target.
+        // An IP Address is always the dial target. Otherwise the Spoof SNI domain is, when spoofing.
         val spoof = effectiveSpoof(settings)
-        val connectTarget = spoof ?: address
+        val connectTarget = if (isIpLiteral(address)) address else spoof ?: address
         // Cloudflare routes by SNI/Host, so both are always the Worker, whatever we dial.
         val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
 
@@ -73,7 +80,7 @@ object HopUriBuilder {
             .append("&path=%2F")
 
         if (spoof != null) {
-            q.append("&spoof=").append(URLEncoder.encode(connectTarget, "UTF-8"))
+            q.append("&spoof=").append(URLEncoder.encode(spoof, "UTF-8"))
             q.append("&spoofMethod=").append(URLEncoder.encode(settings.spoofMethod.ifBlank { "decoy222" }, "UTF-8"))
         }
 
