@@ -2,6 +2,8 @@ package com.huskydg.serverless.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -37,7 +39,10 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             }
         )
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .verticalScroll(rememberScrollState()).padding(20.dp)
+        ) {
 
             Text(stringResource(R.string.server_address_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))

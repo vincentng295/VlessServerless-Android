@@ -31,7 +31,7 @@ fun IntroScreen(onNext: () -> Unit) {
         }
     }) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -55,7 +55,7 @@ fun ChainExplainScreen(onNext: () -> Unit) {
             Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.next)) }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(24.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp)) {
             Text(stringResource(R.string.how_it_works), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             ChainStep(1, stringResource(R.string.phone), stringResource(R.string.phone_desc))
@@ -117,7 +117,8 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
 
     Scaffold { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .verticalScroll(rememberScrollState()).padding(24.dp),
         ) {
             Text(stringResource(R.string.connect_cf), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))

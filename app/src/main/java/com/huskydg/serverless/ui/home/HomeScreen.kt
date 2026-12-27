@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,8 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val store = viewModel.store()
     val vless = viewModel.vlessUri()
+    // Short screens (large display size) get a smaller dial and tighter gaps.
+    val compact = LocalConfiguration.current.screenHeightDp < 760
     var showUuid by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.startListeningMagicState() }
@@ -77,8 +80,9 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 24.dp))
             PowerDial(
+                compact = compact,
                 connected = connection.connected,
                 enabled = ready && (connection.connected || vless != null),
                 onClick = {
@@ -100,7 +104,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
 
             Card(
                 Modifier.fillMaxWidth(),
@@ -163,15 +167,15 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
 
 /** Two rings around the power button; they turn green once traffic goes through the Worker. */
 @Composable
-private fun PowerDial(connected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PowerDial(compact: Boolean, connected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val accent = if (connected) colors.tertiary else colors.primary
     Box(
-        Modifier.size(232.dp).alpha(if (enabled) 1f else 0.4f)
+        Modifier.size(if (compact) 168.dp else 232.dp).alpha(if (enabled) 1f else 0.4f)
             .border(BorderStroke(1.dp, accent.copy(alpha = 0.25f)), CircleShape)
-            .padding(20.dp)
+            .padding(if (compact) 14.dp else 20.dp)
             .border(BorderStroke(2.dp, accent.copy(alpha = 0.55f)), CircleShape)
-            .padding(20.dp)
+            .padding(if (compact) 14.dp else 20.dp)
             .clip(CircleShape)
             .background(if (connected) colors.tertiaryContainer else colors.primaryContainer)
             .clickable(enabled = enabled, onClick = onClick),
@@ -180,7 +184,7 @@ private fun PowerDial(connected: Boolean, enabled: Boolean, onClick: () -> Unit)
         Icon(
             Icons.Filled.PowerSettingsNew,
             if (connected) stringResource(R.string.disconnect) else stringResource(R.string.connect),
-            Modifier.size(64.dp),
+            Modifier.size(if (compact) 48.dp else 64.dp),
             tint = if (connected) colors.onTertiaryContainer else colors.onPrimaryContainer
         )
     }
