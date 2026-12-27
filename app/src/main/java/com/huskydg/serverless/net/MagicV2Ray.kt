@@ -114,6 +114,13 @@ object MagicV2Ray {
         return start(activity, i)
     }
 
+    /** Magic V2Ray asks the user before adding anything. */
+    fun importSubscription(activity: Activity, url: String): Boolean {
+        val link = Uri.parse("magicv2ray://install-config").buildUpon()
+            .appendQueryParameter("url", url).build()
+        return start(activity, Intent(Intent.ACTION_VIEW, link).setPackage(PKG))
+    }
+
     fun disconnect(activity: Activity): Boolean {
         return start(activity, Intent(ACTION_DISCONNECT).setPackage(PKG))
     }

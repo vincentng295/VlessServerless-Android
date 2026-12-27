@@ -2,6 +2,7 @@ package com.huskydg.serverless
 
 import android.app.Activity
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.huskydg.serverless.data.SecureStore
@@ -141,20 +142,41 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         _onboardingDone.value = true
     }
 
-    /** Builds the Worker's VLESS uri from the current settings, and connects. */
-    fun connect(activity: Activity) {
-        val address = store.hop1Address ?: store.workerDomain ?: return
-        val uri = HopUriBuilder.buildHop1Uri(
-            HopUriBuilder.Hop1Settings(
-                address = address,
-                uuid = store.hop1Uuid,
-                spoofEnabled = store.spoofEnabled,
-                spoofDomain = store.spoofDomain ?: address,
-                spoofMethod = store.spoofMethod,
-                workerDomain = store.workerDomain
-            )
+    private fun hop1Settings(): HopUriBuilder.Hop1Settings? {
+        val address = (store.hop1Address ?: store.workerDomain)?.trim()
+        if (address.isNullOrEmpty()) return null
+        return HopUriBuilder.Hop1Settings(
+            address = address,
+            uuid = store.hop1Uuid,
+            spoofEnabled = store.spoofEnabled,
+            spoofDomain = store.spoofDomain ?: address,
+            spoofMethod = store.spoofMethod,
+            workerDomain = store.workerDomain
         )
+    }
+
+    /** The vless:// link for the current settings, or null before a Worker is set up. */
+    fun vlessUri(): String? = hop1Settings()?.let { HopUriBuilder.buildHop1Uri(it) }
+
+    fun connect(activity: Activity) {
+        val uri = vlessUri() ?: return
         MagicV2Ray.connectByIntent(activity, uri, "VLESS Serverless")
+    }
+
+    /**
+     * Adds the node to Magic V2Ray. Its install-config link only takes an http(s) subscription,
+     * so we point it at the Worker's /sub/<UUID> with the current settings as query parameters.
+     */
+    fun importToMagic(activity: Activity): Boolean {
+        val worker = store.workerDomain ?: return false
+        val settings = hop1Settings() ?: return false
+        val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
+            .appendQueryParameter("address", settings.address)
+        if (settings.spoofEnabled && !HopUriBuilder.isIpLiteral(settings.address)) {
+            sub.appendQueryParameter("spoof", settings.spoofDomain)
+                .appendQueryParameter("method", settings.spoofMethod)
+        }
+        return MagicV2Ray.importSubscription(activity, sub.build().toString())
     }
 
     fun disconnect(activity: Activity) {

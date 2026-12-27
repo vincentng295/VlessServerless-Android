@@ -78,12 +78,20 @@ export default {
       const url = new URL(request.url);
       if (url.pathname === `/sub/${'$'}{rawUuid}`) {
         const host = url.hostname;
+        const q = url.searchParams;
+        const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
+        const address = clean(q.get('address')) || host;
+        const spoof = clean(q.get('spoof'));
+        const useSpoof = spoof !== '' && spoof.toLowerCase() !== address.toLowerCase() &&
+          spoof.toLowerCase() !== host.toLowerCase();
         const vless =
-          `vless://${'$'}{rawUuid}@www.speedtest.net:443` +
-          `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(host)}` +
-          `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(host)}` +
-          `&path=${'$'}{encodeURIComponent('/?ed=2560')}` +
-          `&spoof=www.speedtest.net&spoofMethod=decoy222#CF-Worker-1Hop`;
+          `vless://${'$'}{rawUuid}@${'$'}{useSpoof ? spoof : address}:443` +
+          `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(address)}` +
+          `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(address)}&path=%2F` +
+          (useSpoof
+            ? `&spoof=${'$'}{encodeURIComponent(spoof)}&spoofMethod=${'$'}{encodeURIComponent(q.get('method') || 'decoy222')}`
+            : '') +
+          '#CF-Worker-1Hop';
         return new Response(vless + '\n', {
           status: 200,
           headers: {
