@@ -1,0 +1,150 @@
+package com.huskydg.serverless.net
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Thin client for the Cloudflare REST API (api.cloudflare.com/client/v4), used only to deploy
+ * the Hop-1 relay worker into the user's OWN Cloudflare account with their own API token.
+ * This app never holds or forwards the user's token anywhere else.
+ */
+class CloudflareClient(private val apiToken: String) {
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val base = "https://api.cloudflare.com/client/v4"
+
+    private fun authedRequest(url: String) = Request.Builder()
+        .url(url)
+        .addHeader("Authorization", "Bearer $apiToken")
+
+    class CloudflareException(message: String) : Exception(message)
+
+    private fun JSONObject.requireSuccess(): JSONObject {
+        if (!optBoolean("success", false)) {
+            val errors = optJSONArray("errors")
+            val msg = if (errors != null && errors.length() > 0) {
+                errors.optJSONObject(0)?.optString("message") ?: "unknown Cloudflare error"
+            } else "unknown Cloudflare error"
+            throw CloudflareException(msg)
+        }
+        return this
+    }
+
+    /** GET /user/tokens/verify — throws if the token is invalid/expired. */
+    fun verifyToken() {
+        val req = authedRequest("$base/user/tokens/verify").build()
+        http.newCall(req).execute().use { res ->
+            val body = JSONObject(res.body?.string() ?: "{}")
+            body.requireSuccess()
+        }
+    }
+
+    data class Account(val id: String, val name: String)
+
+    /** GET /accounts — list accounts this token can act on. */
+    fun listAccounts(): List<Account> {
+        val req = authedRequest("$base/accounts?per_page=50").build()
+        http.newCall(req).execute().use { res ->
+            val body = JSONObject(res.body?.string() ?: "{}").requireSuccess()
+            val arr = body.getJSONArray("result")
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                Account(o.getString("id"), o.optString("name", o.getString("id")))
+            }
+        }
+    }
+
+    /** GET /accounts/{id}/workers/subdomain — the current *.workers.dev subdomain, or null if unset. */
+    fun getWorkersSubdomain(accountId: String): String? {
+        val req = authedRequest("$base/accounts/$accountId/workers/subdomain").build()
+        http.newCall(req).execute().use { res ->
+            val body = JSONObject(res.body?.string() ?: "{}")
+            if (!body.optBoolean("success", false)) return null
+            return body.optJSONObject("result")?.optString("subdomain")?.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    /**
+     * PUT /accounts/{id}/workers/subdomain — claims a *.workers.dev subdomain for the account
+     * if none exists yet. The user picks the prefix (must be globally unique on workers.dev).
+     */
+    fun setWorkersSubdomain(accountId: String, subdomain: String) {
+        val json = JSONObject().put("subdomain", subdomain).toString()
+        val req = authedRequest("$base/accounts/$accountId/workers/subdomain")
+            .put(json.toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            JSONObject(res.body?.string() ?: "{}").requireSuccess()
+        }
+    }
+
+    /**
+     * PUT /accounts/{id}/workers/scripts/{name} — uploads the Hop-1 worker module and binds the
+     * UUID as a plain_text var in the same call (multipart: metadata + script content).
+     */
+    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String) {
+        val metadata = JSONObject()
+            .put("main_module", "worker.js")
+            .put(
+                "bindings",
+                JSONArray().put(
+                    JSONObject().put("type", "plain_text").put("name", "UUID").put("text", uuid)
+                )
+            )
+            .put("compatibility_date", "2024-09-23")
+
+        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("metadata", null, metadata.toString().toRequestBody("application/json".toMediaType()))
+            .addFormDataPart(
+                "worker.js", "worker.js",
+                moduleJs.toRequestBody("application/javascript+module".toMediaType())
+            )
+            .build()
+
+        val req = authedRequest("$base/accounts/$accountId/workers/scripts/$scriptName")
+            .put(multipart)
+            .build()
+        http.newCall(req).execute().use { res ->
+            JSONObject(res.body?.string() ?: "{}").requireSuccess()
+        }
+    }
+
+    /** PUT /accounts/{id}/workers/scripts/{name}/subdomain — enables the *.workers.dev route for the script. */
+    fun enableWorkerDevRoute(accountId: String, scriptName: String) {
+        val json = JSONObject().put("enabled", true).toString()
+        val req = authedRequest("$base/accounts/$accountId/workers/scripts/$scriptName/subdomain")
+            .post(json.toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            JSONObject(res.body?.string() ?: "{}").requireSuccess()
+        }
+    }
+
+    /**
+     * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
+     * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
+     */
+    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?): String {
+        verifyToken()
+        var subdomain = getWorkersSubdomain(accountId)
+        if (subdomain == null) {
+            val prefix = preferredSubdomainPrefix
+                ?: throw CloudflareException("Account has no workers.dev subdomain yet; a prefix is required to create one")
+            setWorkersSubdomain(accountId, prefix)
+            subdomain = prefix
+        }
+        deployWorker(accountId, scriptName, Hop1WorkerSource.JS, uuid)
+        enableWorkerDevRoute(accountId, scriptName)
+        return "$scriptName.$subdomain.workers.dev"
+    }
+}
