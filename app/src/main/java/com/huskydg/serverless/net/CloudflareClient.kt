@@ -41,11 +41,13 @@ class CloudflareClient(private val apiToken: String) {
     }
 
     /** GET /user/tokens/verify — throws if the token is invalid/expired. */
-    fun verifyToken() {
+    fun verifyToken(): Long {
         val req = authedRequest("$base/user/tokens/verify").build()
         http.newCall(req).execute().use { res ->
             val body = JSONObject(res.body?.string() ?: "{}")
             body.requireSuccess()
+            // Cloudflare's clock, so a wrong phone clock does not skew READY_AT.
+            return res.headers.getDate("Date")?.time ?: System.currentTimeMillis()
         }
     }
 
@@ -92,13 +94,15 @@ class CloudflareClient(private val apiToken: String) {
      * PUT /accounts/{id}/workers/scripts/{name} — uploads the Hop-1 worker module and binds the
      * UUID as a plain_text var in the same call (multipart: metadata + script content).
      */
-    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String) {
+    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, readyAtMs: Long) {
         val metadata = JSONObject()
             .put("main_module", "worker.js")
             .put(
                 "bindings",
                 JSONArray().put(
                     JSONObject().put("type", "plain_text").put("name", "UUID").put("text", uuid)
+                ).put(
+                    JSONObject().put("type", "plain_text").put("name", "READY_AT").put("text", readyAtMs.toString())
                 )
             )
             .put("compatibility_date", "2024-09-23")
@@ -158,7 +162,7 @@ class CloudflareClient(private val apiToken: String) {
      * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
      */
     fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?): String {
-        verifyToken()
+        val serverNow = verifyToken()
         var subdomain = getWorkersSubdomain(accountId)
         if (subdomain == null) {
             val prefix = preferredSubdomainPrefix
@@ -166,7 +170,7 @@ class CloudflareClient(private val apiToken: String) {
             setWorkersSubdomain(accountId, prefix)
             subdomain = prefix
         }
-        deployWorker(accountId, scriptName, Hop1WorkerSource.JS, uuid)
+        deployWorker(accountId, scriptName, Hop1WorkerSource.JS, uuid, serverNow + WarmupRunner.DURATION_MS)
         enableWorkerDevRoute(accountId, scriptName)
         return "$scriptName.$subdomain.workers.dev"
     }

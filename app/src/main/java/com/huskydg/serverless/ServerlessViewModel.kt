@@ -9,6 +9,7 @@ import com.huskydg.serverless.data.SecureStore
 import com.huskydg.serverless.net.CloudflareClient
 import com.huskydg.serverless.net.HopUriBuilder
 import com.huskydg.serverless.net.MagicV2Ray
+import com.huskydg.serverless.net.WarmupRunner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,7 @@ sealed interface DeployState {
     data object Idle : DeployState
     data object Deploying : DeployState
     data object Verifying : DeployState
+    data class WarmingUp(val secondsLeft: Int) : DeployState
     data class Done(val workerDomain: String) : DeployState
     data class Error(val message: String) : DeployState
 }
@@ -94,6 +96,9 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         subdomainPrefixIfNeeded: String?
     ) {
         _deployState.value = DeployState.Deploying
+        // No domain stored means no connect, import or link until the warm-up has passed.
+        store.workerDomain = null
+        store.hop1Address = null
         viewModelScope.launch {
             try {
                 val domain = withContext(Dispatchers.IO) {
@@ -103,6 +108,13 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
+                    }
+                    try {
+                        WarmupRunner(deployed, uuid).run { left ->
+                            _deployState.value = DeployState.WarmingUp(left)
+                        }
+                    } catch (e: WarmupRunner.WarmupException) {
+                        error(getApplication<Application>().getString(R.string.warmup_failed, deployed, e.test))
                     }
                     deployed
                 }

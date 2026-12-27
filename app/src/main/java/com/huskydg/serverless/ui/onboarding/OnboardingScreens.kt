@@ -257,6 +257,13 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                         Text(stringResource(R.string.verifying_worker))
                     }
                 }
+                is DeployState.WarmingUp -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.warming_up, ds.secondsLeft))
+                    }
+                }
                 is DeployState.Error -> Text(ds.message, color = MaterialTheme.colorScheme.error)
                 else -> {}
             }
@@ -269,7 +276,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                     viewModel.deployHop1(token, acc.id, workerName, subdomainPrefix.ifBlank { null })
                 },
                 enabled = selectedAccount != null && workerNameValid && deployState !is DeployState.Deploying &&
-                    deployState !is DeployState.Verifying,
+                    deployState !is DeployState.Verifying && deployState !is DeployState.WarmingUp,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.deploy)) }
         }

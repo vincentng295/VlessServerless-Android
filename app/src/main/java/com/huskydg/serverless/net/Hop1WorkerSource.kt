@@ -2,7 +2,8 @@ package com.huskydg.serverless.net
 
 /**
  * Source of the Hop-1 Cloudflare Worker relay, deployed verbatim into the user's own account
- * by [CloudflareClient.deployHop1]. Unmodified from the reviewed `cloudflare-worker-hop1.js`
+ * by [CloudflareClient.deployHop1]. Based on `cloudflare-worker-hop1.js`, plus warm-up test routes
+ * (/test/<UUID>/...) and a READY_AT lock on VLESS and /sub
  * (VLESS-over-WebSocket relay, Cloudflare/DoH pre-detection, GET /sub/<UUID> subscription link).
  * The UUID is bound at deploy time as a Worker plain_text variable (`env.UUID`), never hard-coded
  * here.
@@ -74,8 +75,25 @@ export default {
     const expectedUuidBytes = cachedUuidBytes;
 
     const upgradeHeader = request.headers.get('Upgrade');
-    if (!upgradeHeader || upgradeHeader.toLowerCase() !== 'websocket') {
-      const url = new URL(request.url);
+    const isWebSocket = !!upgradeHeader && upgradeHeader.toLowerCase() === 'websocket';
+    const url = new URL(request.url);
+
+    // Warm-up tests are served even while VLESS is still locked.
+    const testPrefix = '/test/' + rawUuid + '/';
+    if (url.pathname.startsWith(testPrefix)) {
+      return handleTest(url.pathname.slice(testPrefix.length), request, isWebSocket);
+    }
+
+    // VLESS and the subscription stay locked until READY_AT (epoch ms, bound at deploy).
+    const waitMs = Number((env && env.READY_AT) || 0) - Date.now();
+    if (waitMs > 0 && (isWebSocket || url.pathname.startsWith('/sub/'))) {
+      return new Response('Warming up', {
+        status: 503,
+        headers: { 'Retry-After': String(Math.ceil(waitMs / 1000)) },
+      });
+    }
+
+    if (!isWebSocket) {
       if (url.pathname === `/sub/${'$'}{rawUuid}`) {
         const host = url.hostname;
         const q = url.searchParams;
@@ -114,6 +132,60 @@ export default {
     return new Response(null, { status: 101, webSocket: client });
   },
 };
+
+const MAX_TEST_BYTES = 256 * 1024;
+
+async function handleTest(name, request, isWebSocket) {
+  const noStore = { 'Cache-Control': 'no-store' };
+
+  if (name === 'ping') {
+    return Response.json({ ok: true, colo: (request.cf && request.cf.colo) || '' }, { headers: noStore });
+  }
+
+  if (name === 'echo' && request.method === 'POST') {
+    const body = await request.arrayBuffer();
+    if (body.byteLength > MAX_TEST_BYTES) return new Response('Too large', { status: 413 });
+    return new Response(body, { headers: noStore });
+  }
+
+  if (name === 'download') {
+    const asked = Number(new URL(request.url).searchParams.get('bytes')) || 0;
+    const out = new Uint8Array(Math.max(0, Math.min(asked, MAX_TEST_BYTES)));
+    for (let i = 0; i < out.length; i += 65536) {
+      crypto.getRandomValues(out.subarray(i, i + 65536));
+    }
+    return new Response(out, { headers: noStore });
+  }
+
+  if (name === 'tcp') {
+    // Checks that outbound TCP (the thing VLESS needs) works.
+    let socket;
+    try {
+      socket = connect({ hostname: 'example.com', port: 80 });
+      const writer = socket.writable.getWriter();
+      await writer.write(new TextEncoder().encode(
+        'HEAD / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n'
+      ));
+      const { value } = await socket.readable.getReader().read();
+      const ok = !!value && TEXT_DECODER.decode(value).startsWith('HTTP/');
+      return new Response(ok ? 'OK' : 'FAIL', { status: ok ? 200 : 502, headers: noStore });
+    } catch (_) {
+      return new Response('FAIL', { status: 502, headers: noStore });
+    } finally {
+      safeCloseSocket(socket);
+    }
+  }
+
+  if (name === 'ws' && isWebSocket) {
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+    server.addEventListener('message', (event) => server.send(event.data));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  return new Response('Not found', { status: 404 });
+}
 
 function uuidToBytes(uuidStr) {
   const hex = uuidStr.replace(/-/g, '').toLowerCase();
