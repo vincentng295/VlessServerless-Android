@@ -90,6 +90,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
     fun deployHop1(
         apiToken: String,
         accountId: String,
+        workerName: String,
         subdomainPrefixIfNeeded: String?
     ) {
         _deployState.value = DeployState.Deploying
@@ -98,13 +99,14 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 val domain = withContext(Dispatchers.IO) {
                     val client = CloudflareClient(apiToken)
                     val uuid = store.hop1Uuid
-                    val deployed = client.deployHop1(accountId, store.workerName, uuid, subdomainPrefixIfNeeded)
+                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded)
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
                     }
                     deployed
                 }
+                store.workerName = workerName
                 store.cloudflareToken = apiToken
                 store.cloudflareAccountId = accountId
                 store.workerDomain = domain

@@ -61,4 +61,6 @@
     <string name="close">Close</string>
     <string name="verifying_worker">Waiting for the Worker to respond…</string>
     <string name="worker_not_ready">The Worker %1$s was uploaded but did not respond OK yet. Wait a few minutes, then deploy again.</string>
+    <string name="worker_name_label">Worker name</string>
+    <string name="worker_name_help">a-z, 0-9 and “-” (not first or last). An existing Worker with this name is overwritten.</string>
 </resources>

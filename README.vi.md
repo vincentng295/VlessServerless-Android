@@ -32,7 +32,7 @@
 4. Nếu tài khoản chưa có subdomain `workers.dev`, hãy nhập một tiền tố.
 5. Bấm **Dựng Worker & tiếp tục**, sau đó bấm nút nguồn để kết nối.
 
-Worker có tên `vless-serverless-hop1`. Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Để triển khai lại sau khi cập nhật, hãy đăng xuất Cloudflare rồi thiết lập lại.
+Bạn có thể đặt tên Worker trước khi dựng (mặc định: `vless-serverless-hop1`). Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Đổi tên sẽ tạo Worker mới; hãy xóa Worker cũ trên Cloudflare nếu không dùng nữa. Để triển khai lại sau khi cập nhật, hãy đăng xuất Cloudflare rồi thiết lập lại.
 
 ## Lấy API token
 

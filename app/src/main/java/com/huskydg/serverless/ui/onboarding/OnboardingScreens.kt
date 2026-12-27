@@ -104,6 +104,9 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
         mutableStateOf(loggedInAccount?.let { CloudflareClient.Account(it.id, it.name) })
     }
     var subdomainPrefix by remember { mutableStateOf("") }
+    var workerName by rememberSaveable { mutableStateOf(store.workerName) }
+    // A workers.dev host label: a-z, 0-9 and inner hyphens, at most 63 characters.
+    val workerNameValid = workerName.matches(Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"))
     var loadingAccounts by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
     val deployState by viewModel.deployState.collectAsState()
@@ -217,6 +220,18 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
             if (selectedAccount != null) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
+                    value = workerName,
+                    onValueChange = { input ->
+                        workerName = input.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(63)
+                    },
+                    label = { Text(stringResource(R.string.worker_name_label)) },
+                    supportingText = { Text(stringResource(R.string.worker_name_help)) },
+                    isError = !workerNameValid,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
                     value = subdomainPrefix,
                     onValueChange = { subdomainPrefix = it.filter { c -> c.isLetterOrDigit() || c == '-' }.lowercase() },
                     label = { Text(stringResource(R.string.subdomain_label)) },
@@ -251,9 +266,9 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 onClick = {
                     val acc = selectedAccount ?: return@Button
                     viewModel.saveCloudflareLogin(token, acc)
-                    viewModel.deployHop1(token, acc.id, subdomainPrefix.ifBlank { null })
+                    viewModel.deployHop1(token, acc.id, workerName, subdomainPrefix.ifBlank { null })
                 },
-                enabled = selectedAccount != null && deployState !is DeployState.Deploying &&
+                enabled = selectedAccount != null && workerNameValid && deployState !is DeployState.Deploying &&
                     deployState !is DeployState.Verifying,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.deploy)) }

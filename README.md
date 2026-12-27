@@ -32,7 +32,7 @@ Phone (Magic V2Ray) ── VLESS + WebSocket + TLS ──> your Cloudflare Worke
 4. If the account has no `workers.dev` subdomain, enter a prefix.
 5. Tap **Deploy Worker and continue**, then tap the power button.
 
-The Worker is named `vless-serverless-hop1`. An existing Worker with that name is overwritten. To redeploy after an update, log out of Cloudflare and go through setup again.
+You can choose the Worker name before deploying (default: `vless-serverless-hop1`). An existing Worker with that name is overwritten. A new name creates a new Worker; delete the old one in the Cloudflare dashboard if you no longer need it. To redeploy after an update, log out of Cloudflare and go through setup again.
 
 ## Getting an API token
 
