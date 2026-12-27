@@ -82,8 +82,7 @@ export default {
         const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
         const address = clean(q.get('address')) || host;
         const spoof = clean(q.get('spoof'));
-        const useSpoof = spoof !== '' && spoof.toLowerCase() !== address.toLowerCase() &&
-          spoof.toLowerCase() !== host.toLowerCase();
+        const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
         const vless =
           `vless://${'$'}{rawUuid}@${'$'}{useSpoof ? spoof : address}:443` +
           `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(host)}` +

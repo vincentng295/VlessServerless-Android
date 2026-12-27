@@ -41,20 +41,25 @@ object HopUriBuilder {
         val workerDomain: String? = null
     )
 
+    /**
+     * The Spoof SNI actually in effect, or null when spoofing is not used. A blank field means
+     * "use Address". Off for IP addresses, and when it equals the Worker domain (the real SNI).
+     */
+    fun effectiveSpoof(settings: Hop1Settings): String? {
+        val address = settings.address.trim()
+        if (!settings.spoofEnabled || isIpLiteral(address)) return null
+        val spoof = settings.spoofDomain.trim().ifEmpty { address }
+        val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
+        return spoof.takeUnless { it.equals(worker, ignoreCase = true) }
+    }
+
     fun buildHop1Uri(settings: Hop1Settings): String {
         val address = settings.address.trim()
         require(address.isNotEmpty()) { "Hop1 address must not be empty" }
-        val isIp = isIpLiteral(address)
 
-        // The connect target (what the client actually dials) and the Spoof SNI value are
-        // the same field. Defaults to `address` (direct connection, no fronting) when blank,
-        // disabled, or when `address` is an IP literal (nothing to spoof).
-        // Spoofing only applies when the Spoof SNI differs from both the address and the Worker domain.
-        val spoof = settings.spoofDomain.trim()
-        val useSpoof = !isIp && settings.spoofEnabled && spoof.isNotEmpty() &&
-            !spoof.equals(address, ignoreCase = true) &&
-            !spoof.equals(settings.workerDomain, ignoreCase = true)
-        val connectTarget = if (useSpoof) spoof else address
+        // When spoofing, the Spoof SNI domain is also the dial target.
+        val spoof = effectiveSpoof(settings)
+        val connectTarget = spoof ?: address
         // Cloudflare routes by SNI/Host, so both are always the Worker, whatever we dial.
         val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
 
@@ -67,7 +72,7 @@ object HopUriBuilder {
             .append("&host=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&path=%2F")
 
-        if (useSpoof) {
+        if (spoof != null) {
             q.append("&spoof=").append(URLEncoder.encode(connectTarget, "UTF-8"))
             q.append("&spoofMethod=").append(URLEncoder.encode(settings.spoofMethod.ifBlank { "decoy222" }, "UTF-8"))
         }

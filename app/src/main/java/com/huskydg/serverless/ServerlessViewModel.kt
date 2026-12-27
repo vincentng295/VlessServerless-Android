@@ -155,6 +155,9 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** The Spoof SNI in effect for the current settings, or null when not used. */
+    fun activeSpoof(): String? = hop1Settings()?.let { HopUriBuilder.effectiveSpoof(it) }
+
     /** The vless:// link for the current settings, or null before a Worker is set up. */
     fun vlessUri(): String? = hop1Settings()?.let { HopUriBuilder.buildHop1Uri(it) }
 
@@ -172,8 +175,9 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         val settings = hop1Settings() ?: return false
         val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
             .appendQueryParameter("address", settings.address)
-        if (settings.spoofEnabled && !HopUriBuilder.isIpLiteral(settings.address)) {
-            sub.appendQueryParameter("spoof", settings.spoofDomain)
+        val spoof = HopUriBuilder.effectiveSpoof(settings)
+        if (spoof != null) {
+            sub.appendQueryParameter("spoof", spoof)
                 .appendQueryParameter("method", settings.spoofMethod)
         }
         return MagicV2Ray.importSubscription(activity, sub.build().toString())

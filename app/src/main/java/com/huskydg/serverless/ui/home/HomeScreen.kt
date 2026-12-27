@@ -113,7 +113,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                     InfoRow(stringResource(R.string.address), store.hop1Address ?: worker ?: stringResource(R.string.not_set))
                     InfoRow(
                         "Spoof SNI",
-                        if (vless?.contains("&spoof=") == true) store.spoofDomain.orEmpty() else stringResource(R.string.not_used)
+                        viewModel.activeSpoof() ?: stringResource(R.string.not_used)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
