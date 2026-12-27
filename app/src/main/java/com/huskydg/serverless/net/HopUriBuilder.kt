@@ -5,18 +5,8 @@ import java.net.URLEncoder
 import java.util.regex.Pattern
 
 /**
- * Builds the Hop-1 (Cloudflare Worker) VLESS URI.
- *
- * `sni` and the WebSocket `host` header are MANDATORY: they are always the worker's own
- * [Hop1Settings.address], never the Spoof SNI value — Cloudflare's edge routes the request
- * by SNI/Host, so sending anything else there breaks the connection.
- *
- * The connect target (the `address:port` the client actually dials, i.e. the part before
- * `@` in the URI) and the Spoof SNI value are treated as the same thing: when Spoof SNI is
- * on and [Hop1Settings.address] is a domain (not an IP literal), the client dials the Spoof
- * SNI domain instead of the worker's own address (domain fronting), while still sending the
- * worker's real address as `sni`/`host`. Left blank, Spoof SNI defaults to
- * [Hop1Settings.address] itself, so the client dials the worker directly — today's behavior.
+ * Builds the Worker's VLESS URI. `sni` and the WebSocket `host` are always the Worker domain.
+ * The dial target (before the `:443`) is the Address, or the Spoof SNI domain when spoofing.
  */
 object HopUriBuilder {
 
@@ -51,16 +41,6 @@ object HopUriBuilder {
         val workerDomain: String? = null
     )
 
-    /**
-     * Example output:
-     *  domain, Spoof SNI set:    vless://<uuid>@<spoofDomain>:443?encryption=none&security=tls
-     *                            &sni=<address>&fp=chrome&type=ws&host=<address>&path=%2F
-     *                            &spoof=<spoofDomain>&spoofMethod=decoy222#Hop1-CF
-     *  Spoof SNI blank, or equal to the address / Worker domain: same as the IP form below.
-     *  IP:                       vless://<uuid>@<address>:443?encryption=none&security=tls
-     *                            &sni=<address>&fp=chrome&type=ws&host=<address>&path=%2F#Hop1-CF
-     *                            (no spoof params at all, no fronting — no domain to spoof)
-     */
     fun buildHop1Uri(settings: Hop1Settings): String {
         val address = settings.address.trim()
         require(address.isNotEmpty()) { "Hop1 address must not be empty" }
@@ -75,14 +55,16 @@ object HopUriBuilder {
             !spoof.equals(address, ignoreCase = true) &&
             !spoof.equals(settings.workerDomain, ignoreCase = true)
         val connectTarget = if (useSpoof) spoof else address
+        // Cloudflare routes by SNI/Host, so both are always the Worker, whatever we dial.
+        val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
 
         val q = StringBuilder()
             .append("encryption=none")
             .append("&security=tls")
-            .append("&sni=").append(URLEncoder.encode(address, "UTF-8"))
+            .append("&sni=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&fp=chrome")
             .append("&type=ws")
-            .append("&host=").append(URLEncoder.encode(address, "UTF-8"))
+            .append("&host=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&path=%2F")
 
         if (useSpoof) {

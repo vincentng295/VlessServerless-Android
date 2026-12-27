@@ -86,8 +86,8 @@ export default {
           spoof.toLowerCase() !== host.toLowerCase();
         const vless =
           `vless://${'$'}{rawUuid}@${'$'}{useSpoof ? spoof : address}:443` +
-          `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(address)}` +
-          `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(address)}&path=%2F` +
+          `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(host)}` +
+          `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(host)}&path=%2F` +
           (useSpoof
             ? `&spoof=${'$'}{encodeURIComponent(spoof)}&spoofMethod=${'$'}{encodeURIComponent(q.get('method') || 'decoy222')}`
             : '') +

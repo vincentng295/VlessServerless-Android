@@ -92,7 +92,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                                 supportingText = {
                                     Text(
                                         "Khi đặt, ứng dụng sẽ kết nối thẳng tới domain này thay vì Address " +
-                                            "(SNI/Host gửi lên Worker vẫn luôn là Address)."
+                                            "(SNI/Host gửi lên luôn là domain Worker)."
                                     )
                                 },
                                 singleLine = true,
