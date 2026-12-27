@@ -1,0 +1,79 @@
+# VlessServerless-Android
+
+[English](README.md) | **Tiếng Việt**
+
+Ứng dụng Android giúp triển khai một relay VLESS lên Cloudflare Worker **của chính bạn**, rồi kết nối qua [Magic V2Ray](#yêu-cầu) bằng Control API.
+
+Ứng dụng chỉ lo phần cài đặt và điều khiển. Nó không tự chạy VPN; đường hầm nằm trong Magic V2Ray.
+
+```
+Điện thoại (Magic V2Ray) ── VLESS + WebSocket + TLS ──> Cloudflare Worker của bạn ──> Internet
+```
+
+## Tính năng
+
+- Triển khai Worker ngay trên điện thoại bằng Cloudflare API token.
+- Kết nối và ngắt kết nối bằng một chạm, hiển thị trạng thái trực tiếp.
+- Thêm node vào Magic V2Ray hoặc sao chép link `vless://`.
+- Tùy chỉnh địa chỉ máy chủ (domain hoặc IP) và Spoof SNI.
+- Giao diện tiếng Anh và tiếng Việt.
+
+## Yêu cầu
+
+- Android 8.0 (API 26) trở lên.
+- Magic V2Ray (`com.huskydg.magicv2ray`) hỗ trợ Control API cấp 2 trở lên.
+- Một tài khoản Cloudflare. Gói miễn phí cho 100.000 request mỗi ngày.
+
+## Bắt đầu
+
+1. Cài Magic V2Ray và ứng dụng này.
+2. Tạo [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) có ít nhất quyền **Account → Workers Scripts: Edit**.
+3. Dán token vào ứng dụng, kiểm tra rồi chọn tài khoản.
+4. Nếu tài khoản chưa có subdomain `workers.dev`, hãy nhập một tiền tố.
+5. Bấm **Dựng Worker & tiếp tục**, sau đó bấm nút nguồn để kết nối.
+
+Worker có tên `vless-serverless-hop1`. Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Để triển khai lại sau khi cập nhật, hãy đăng xuất Cloudflare rồi thiết lập lại.
+
+## Cài đặt
+
+| Mục | Ý nghĩa |
+|---|---|
+| Address | Domain hoặc IP để kết nối tới. Mặc định là domain Worker của bạn. |
+| Spoof SNI | Domain dùng để giả SNI, đồng thời là đích kết nối. Để trống nghĩa là dùng Address. Không áp dụng khi Address là IP, hoặc khi giá trị trùng domain Worker. |
+| Spoof method | Được truyền cho Magic V2Ray qua `spoofMethod`. Mặc định: `decoy222`. |
+
+SNI thật và `Host` của WebSocket luôn là domain Worker.
+
+## Hạn chế
+
+- Worker chuyển tiếp TCP. UDP duy nhất được chuyển tiếp là DNS.
+- Để vào các trang nằm sau Cloudflare, mặc định Worker đi qua **PROXYIP của bên thứ ba**. Bên vận hành có thể thấy thông tin kết nối (và cả nội dung nếu lưu lượng không mã hóa). Đặt biến `PROXYIP` trên Worker để dùng máy chủ của riêng bạn.
+
+## Quyền riêng tư và bảo mật
+
+- API token, UUID và cài đặt được lưu mã hóa trên thiết bị (Android Keystore).
+- Ứng dụng chỉ gửi token tới Cloudflare API.
+- UUID và link `/sub/<UUID>` cho phép dùng relay của bạn. Đừng chia sẻ chúng.
+
+## Build
+
+Cần JDK 17 và Android SDK (compile SDK 37).
+
+```bash
+./build.sh
+```
+
+APK nằm trong `dist/`. Để ký APK, sao chép `MV2R_KEYSTORE.env.example` thành `MV2R_KEYSTORE.env` và điền đủ bốn giá trị. Nếu không có file này, APK sẽ không được ký. Đừng commit file đó.
+
+Trên GitHub Actions, đặt nội dung file vào secret `MV2R_KEYSTORE_ENV`. Khi đó, push tag `v*` sẽ tạo release kèm APK đã ký.
+
+## Cấu trúc dự án
+
+| Đường dẫn (trong `app/src/main/java/com/huskydg/serverless/`) | Nội dung |
+|---|---|
+| `net/CloudflareClient.kt` | Cloudflare API và triển khai Worker |
+| `net/Hop1WorkerSource.kt` | Script Worker |
+| `net/HopUriBuilder.kt` | Tạo link `vless://` |
+| `net/MagicV2Ray.kt` | Client cho Control API của Magic V2Ray |
+| `data/SecureStore.kt` | Lưu trữ mã hóa |
+| `ui/` | Các màn hình Jetpack Compose |

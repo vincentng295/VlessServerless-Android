@@ -1,2 +1,79 @@
 # VlessServerless-Android
-A privacy-respecting Android control app that provisions your own Cloudflare Worker as a VLESS relay (Hop 1), and connects through Magic V2Ray's API
+
+**English** | [Tiếng Việt](README.vi.md)
+
+An Android app that deploys a VLESS relay to **your own** Cloudflare Worker and connects through [Magic V2Ray](#requirements) using its Control API.
+
+The app only handles setup and control. It runs no VPN of its own; the tunnel runs inside Magic V2Ray.
+
+```
+Phone (Magic V2Ray) ── VLESS + WebSocket + TLS ──> your Cloudflare Worker ──> Internet
+```
+
+## Features
+
+- Deploys the Worker from your phone using a Cloudflare API token.
+- One-tap connect and disconnect, with live connection state.
+- Adds the node to Magic V2Ray, or copies the `vless://` link.
+- Custom server address (domain or IP) and optional Spoof SNI.
+- English and Vietnamese interface.
+
+## Requirements
+
+- Android 8.0 (API 26) or later.
+- Magic V2Ray (`com.huskydg.magicv2ray`) with Control API level 2 or later.
+- A Cloudflare account. The free plan allows 100,000 requests per day.
+
+## Getting started
+
+1. Install Magic V2Ray and this app.
+2. Create a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with at least **Account → Workers Scripts: Edit**.
+3. Paste the token into the app, check it and choose an account.
+4. If the account has no `workers.dev` subdomain, enter a prefix.
+5. Tap **Deploy Worker and continue**, then tap the power button.
+
+The Worker is named `vless-serverless-hop1`. An existing Worker with that name is overwritten. To redeploy after an update, log out of Cloudflare and go through setup again.
+
+## Settings
+
+| Setting | Meaning |
+|---|---|
+| Address | Domain or IP to connect to. Defaults to your Worker domain. |
+| Spoof SNI | Domain used for SNI spoofing and as the connection target. Empty means Address. Not used when Address is an IP, or when the value equals the Worker domain. |
+| Spoof method | Passed to Magic V2Ray as `spoofMethod`. Default: `decoy222`. |
+
+The real SNI and WebSocket `Host` are always your Worker domain.
+
+## Limitations
+
+- The Worker relays TCP. The only UDP it relays is DNS.
+- To reach sites behind Cloudflare, the Worker goes through a **third-party PROXYIP** by default. Its operator can see connection metadata (and the content of unencrypted traffic). Set the `PROXYIP` variable on your Worker to use your own.
+
+## Privacy and security
+
+- The API token, UUID and settings are stored encrypted on the device (Android Keystore).
+- The app sends the token only to the Cloudflare API.
+- Your UUID and `/sub/<UUID>` link give access to your relay. Do not share them.
+
+## Building
+
+You need JDK 17 and the Android SDK (compile SDK 37).
+
+```bash
+./build.sh
+```
+
+APKs are written to `dist/`. To sign them, copy `MV2R_KEYSTORE.env.example` to `MV2R_KEYSTORE.env` and fill in the four values. Without it the APK is unsigned. Never commit that file.
+
+In GitHub Actions, put the file's content in the `MV2R_KEYSTORE_ENV` secret. Pushing a `v*` tag then publishes a release with the signed APK.
+
+## Project layout
+
+| Path (under `app/src/main/java/com/huskydg/serverless/`) | Contents |
+|---|---|
+| `net/CloudflareClient.kt` | Cloudflare API and Worker deployment |
+| `net/Hop1WorkerSource.kt` | Worker script |
+| `net/HopUriBuilder.kt` | `vless://` link builder |
+| `net/MagicV2Ray.kt` | Magic V2Ray Control API client |
+| `data/SecureStore.kt` | Encrypted storage |
+| `ui/` | Jetpack Compose screens |
