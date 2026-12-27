@@ -13,7 +13,7 @@ import kotlin.random.Random
 
 /**
  * Uses a freshly deployed Worker like an ordinary client for [DURATION_MS] before VLESS is
- * unlocked: small requests, uploads, downloads, a TCP check and a WebSocket echo.
+ * unlocked: small requests, uploads, downloads and a WebSocket echo.
  */
 class WarmupRunner(domain: String, uuid: String) {
 
@@ -34,7 +34,6 @@ class WarmupRunner(domain: String, uuid: String) {
         "ping" to ::ping,
         "echo" to ::echo,
         "download" to ::download,
-        "tcp" to ::tcp,
         "websocket" to ::webSocket
     )
 
@@ -83,8 +82,6 @@ class WarmupRunner(domain: String, uuid: String) {
         val size = Random.nextInt(16 * 1024, 128 * 1024)
         return call("download?bytes=$size") { it.isSuccessful && it.body?.bytes()?.size == size }
     }
-
-    private fun tcp(): Boolean = call("tcp") { it.isSuccessful }
 
     private fun webSocket(): Boolean {
         val message = "hello-${Random.nextInt(1_000_000)}"

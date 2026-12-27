@@ -157,25 +157,6 @@ async function handleTest(name, request, isWebSocket) {
     return new Response(out, { headers: noStore });
   }
 
-  if (name === 'tcp') {
-    // Checks that outbound TCP (the thing VLESS needs) works.
-    let socket;
-    try {
-      socket = connect({ hostname: 'example.com', port: 80 });
-      const writer = socket.writable.getWriter();
-      await writer.write(new TextEncoder().encode(
-        'HEAD / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n'
-      ));
-      const { value } = await socket.readable.getReader().read();
-      const ok = !!value && TEXT_DECODER.decode(value).startsWith('HTTP/');
-      return new Response(ok ? 'OK' : 'FAIL', { status: ok ? 200 : 502, headers: noStore });
-    } catch (_) {
-      return new Response('FAIL', { status: 502, headers: noStore });
-    } finally {
-      safeCloseSocket(socket);
-    }
-  }
-
   if (name === 'ws' && isWebSocket) {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
