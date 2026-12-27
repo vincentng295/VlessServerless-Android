@@ -150,7 +150,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 uuid = store.hop1Uuid,
                 spoofEnabled = store.spoofEnabled,
                 spoofDomain = store.spoofDomain ?: address,
-                spoofMethod = store.spoofMethod
+                spoofMethod = store.spoofMethod,
+                workerDomain = store.workerDomain
             )
         )
         MagicV2Ray.connectByIntent(activity, uri, "VLESS Serverless")
