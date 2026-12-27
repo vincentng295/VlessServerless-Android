@@ -4,8 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -33,12 +32,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             ServerlessTheme {
-                val onboardingDone by viewModel.onboardingDone.collectAsState()
+                // Read once: changing startDestination later would rebuild the graph under us.
+                val startRoute = remember {
+                    if (viewModel.onboardingDone.value) Routes.HOME else Routes.ONBOARD_INTRO
+                }
                 val navController = rememberNavController()
 
                 NavHost(
                     navController = navController,
-                    startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARD_INTRO
+                    startDestination = startRoute
                 ) {
                     composable(Routes.ONBOARD_INTRO) {
                         IntroScreen(onNext = { navController.navigate(Routes.ONBOARD_CHAIN) })
@@ -62,7 +64,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable(Routes.SETTINGS) {
-                        SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                        SettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                            onLogout = { navController.navigate(Routes.ONBOARD_INTRO) { popUpTo(0) } }
+                        )
                     }
                 }
             }

@@ -121,6 +121,10 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
     fun logoutCloudflare() {
         store.clearCloudflareLogin()
         _cloudflareAccount.value = null
+        // Otherwise the login screen would see the old "Done" state and skip straight past itself.
+        _deployState.value = DeployState.Idle
+        store.onboardingDone = false
+        _onboardingDone.value = false
     }
 
     fun listCloudflareAccounts(apiToken: String, onResult: (Result<List<CloudflareClient.Account>>) -> Unit) {

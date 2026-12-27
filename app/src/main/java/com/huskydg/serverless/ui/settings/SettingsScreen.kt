@@ -14,7 +14,7 @@ import com.huskydg.serverless.net.HopUriBuilder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout: () -> Unit) {
     val store = viewModel.store()
     val cloudflareAccount by viewModel.cloudflareAccount.collectAsState()
 
@@ -138,7 +138,10 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit) {
             if (cloudflareAccount != null) {
                 Text(cloudflareAccount!!.name, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { viewModel.logoutCloudflare() }) { Text("Đăng xuất") }
+                OutlinedButton(onClick = {
+                    viewModel.logoutCloudflare()
+                    onLogout()
+                }) { Text("Đăng xuất") }
             } else {
                 Text(
                     "Chưa đăng nhập Cloudflare.",
