@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 sealed interface DeployState {
     data object Idle : DeployState
     data object Deploying : DeployState
+    data object Verifying : DeployState
     data class Done(val workerDomain: String) : DeployState
     data class Error(val message: String) : DeployState
 }
@@ -97,7 +98,12 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 val domain = withContext(Dispatchers.IO) {
                     val client = CloudflareClient(apiToken)
                     val uuid = store.hop1Uuid
-                    client.deployHop1(accountId, store.workerName, uuid, subdomainPrefixIfNeeded)
+                    val deployed = client.deployHop1(accountId, store.workerName, uuid, subdomainPrefixIfNeeded)
+                    _deployState.value = DeployState.Verifying
+                    check(client.waitUntilReady(deployed)) {
+                        getApplication<Application>().getString(R.string.worker_not_ready, deployed)
+                    }
+                    deployed
                 }
                 store.cloudflareToken = apiToken
                 store.cloudflareAccountId = accountId

@@ -131,6 +131,29 @@ class CloudflareClient(private val apiToken: String) {
     }
 
     /**
+     * Polls `https://<domain>/` until the Worker answers 200 "OK". A new route or workers.dev
+     * subdomain can take a while to get DNS and TLS. Returns false after [timeoutMs].
+     * No API token is sent to the Worker.
+     */
+    fun waitUntilReady(domain: String, timeoutMs: Long = 120_000, intervalMs: Long = 3_000): Boolean {
+        val probe = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+        val request = Request.Builder().url("https://$domain/").header("Cache-Control", "no-cache").build()
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (true) {
+            val ready = try {
+                probe.newCall(request).execute().use { res ->
+                    res.code == 200 && res.body?.string()?.trim() == "OK"
+                }
+            } catch (e: java.io.IOException) {
+                false
+            }
+            if (ready) return true
+            if (System.nanoTime() >= deadline) return false
+            Thread.sleep(intervalMs)
+        }
+    }
+
+    /**
      * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
      * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
      */

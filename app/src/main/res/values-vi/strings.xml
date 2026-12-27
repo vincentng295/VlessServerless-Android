@@ -58,4 +58,6 @@
     <string name="token_step_7">7. Kiểm tra lại rồi bấm “Create Token”.</string>
     <string name="token_step_8">8. Sao chép token ngay (chỉ hiện một lần) và dán vào app. Đừng chia sẻ token cho ai.</string>
     <string name="close">Đóng</string>
+    <string name="verifying_worker">Đang chờ Worker phản hồi…</string>
+    <string name="worker_not_ready">Đã tải Worker %1$s lên nhưng chưa phản hồi OK. Đợi vài phút rồi dựng lại.</string>
 </resources>

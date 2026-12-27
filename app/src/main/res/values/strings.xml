@@ -59,4 +59,6 @@
     <string name="token_step_7">7. Check the summary and tap “Create Token”.</string>
     <string name="token_step_8">8. Copy the token now (it is shown only once) and paste it into the app. Never share it.</string>
     <string name="close">Close</string>
+    <string name="verifying_worker">Waiting for the Worker to respond…</string>
+    <string name="worker_not_ready">The Worker %1$s was uploaded but did not respond OK yet. Wait a few minutes, then deploy again.</string>
 </resources>
