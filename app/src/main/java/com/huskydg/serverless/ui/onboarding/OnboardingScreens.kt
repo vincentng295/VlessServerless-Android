@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.huskydg.serverless.R
 import com.huskydg.serverless.DeployState
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.CloudflareClient
@@ -24,7 +26,7 @@ import com.huskydg.serverless.net.CloudflareClient
 fun IntroScreen(onNext: () -> Unit) {
     Scaffold(bottomBar = {
         Box(Modifier.fillMaxWidth().padding(24.dp)) {
-            Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text("Tiếp tục") }
+            Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.next)) }
         }
     }) { padding ->
         Column(
@@ -37,8 +39,7 @@ fun IntroScreen(onNext: () -> Unit) {
             Text("VLESS Serverless", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             Text(
-                "Tự dựng relay trên Cloudflare Workers của chính bạn rồi kết nối qua Magic V2Ray. " +
-                    "App này không chạy VPN.",
+                stringResource(R.string.intro),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -50,19 +51,18 @@ fun IntroScreen(onNext: () -> Unit) {
 fun ChainExplainScreen(onNext: () -> Unit) {
     Scaffold(bottomBar = {
         Box(Modifier.fillMaxWidth().padding(24.dp)) {
-            Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text("Tiếp tục") }
+            Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.next)) }
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(24.dp)) {
-            Text("Cách hoạt động", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.how_it_works), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
-            ChainStep(1, "Điện thoại", "Magic V2Ray chạy VPN")
+            ChainStep(1, stringResource(R.string.phone), stringResource(R.string.phone_desc))
             ChainArrow()
-            ChainStep(2, "Cloudflare Workers", "VLESS WS TLS, miễn phí (100k req/ngày)")
+            ChainStep(2, "Cloudflare Workers", stringResource(R.string.worker_desc))
             Spacer(Modifier.height(16.dp))
             Text(
-                "Worker không chuyển tiếp UDP (trừ DNS). Trang đích nằm sau Cloudflare được đi qua " +
-                    "PROXYIP của bên thứ ba.",
+                stringResource(R.string.limits),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -115,12 +115,10 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
         Column(
             Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()),
         ) {
-            Text("Kết nối Cloudflare", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.connect_cf), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Tạo API Token tại Cloudflare Dashboard với quyền tối thiểu " +
-                    "\"Account → Workers Scripts: Edit\", rồi dán vào đây. Token chỉ lưu trên " +
-                    "máy bạn (Keystore), app tự deploy Worker thẳng vào tài khoản của bạn.",
+                stringResource(R.string.token_help),
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(8.dp))
@@ -128,7 +126,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse("https://dash.cloudflare.com/profile/api-tokens"))
                 )
-            }) { Text("Mở trang tạo API Token") }
+            }) { Text(stringResource(R.string.open_token_page)) }
 
             if (loggedInAccount != null) {
                 Spacer(Modifier.height(16.dp))
@@ -139,7 +137,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Đã đăng nhập", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.logged_in), style = MaterialTheme.typography.bodySmall)
                             Text(loggedInAccount!!.name, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = {
@@ -147,7 +145,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                             token = ""
                             accounts = emptyList()
                             selectedAccount = null
-                        }) { Text("Đăng xuất") }
+                        }) { Text(stringResource(R.string.log_out)) }
                     }
                 }
             }
@@ -182,7 +180,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (loadingAccounts) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text("Kiểm tra token & lấy tài khoản")
+                else Text(stringResource(R.string.check_token))
             }
             accountError?.let {
                 Spacer(Modifier.height(8.dp))
@@ -191,7 +189,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
 
             if (accounts.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                Text("Chọn tài khoản Cloudflare", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.choose_account), fontWeight = FontWeight.SemiBold)
                 accounts.forEach { acc ->
                     Row(
                         Modifier.fillMaxWidth().clickable {
@@ -217,8 +215,8 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 OutlinedTextField(
                     value = subdomainPrefix,
                     onValueChange = { subdomainPrefix = it.filter { c -> c.isLetterOrDigit() || c == '-' }.lowercase() },
-                    label = { Text("Tiền tố workers.dev (chỉ cần nếu tài khoản chưa có)") },
-                    placeholder = { Text("vd: huskydg-relay") },
+                    label = { Text(stringResource(R.string.subdomain_label)) },
+                    placeholder = { Text(stringResource(R.string.subdomain_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -230,7 +228,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Đang deploy Worker...")
+                        Text(stringResource(R.string.deploying))
                     }
                 }
                 is DeployState.Error -> Text(ds.message, color = MaterialTheme.colorScheme.error)
@@ -246,7 +244,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 },
                 enabled = selectedAccount != null && deployState !is DeployState.Deploying,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Dựng Worker & tiếp tục") }
+            ) { Text(stringResource(R.string.deploy)) }
         }
     }
 }

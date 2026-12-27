@@ -25,7 +25,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,7 +46,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
 
     fun copy(value: String) {
         clipboard.setText(AnnotatedString(value))
-        Toast.makeText(context, "Đã sao chép", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
     }
 
     val ready = connection.magicInstalled && connection.magicApiLevel >= 2
@@ -54,7 +56,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             CenterAlignedTopAppBar(
                 title = { Text("VLESS Serverless", fontWeight = FontWeight.SemiBold) },
                 actions = {
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Cài đặt") }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                 }
             )
         }
@@ -67,8 +69,8 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             if (!ready) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Text(
-                        if (!connection.magicInstalled) "Hãy cài Magic V2Ray để kết nối."
-                        else "Hãy cập nhật Magic V2Ray (cần API level 2 trở lên).",
+                        if (!connection.magicInstalled) stringResource(R.string.magic_missing)
+                        else stringResource(R.string.magic_old),
                         Modifier.fillMaxWidth().padding(16.dp),
                         textAlign = TextAlign.Center
                     )
@@ -85,7 +87,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             )
             Spacer(Modifier.height(20.dp))
             Text(
-                if (connection.connected) "Đang kết nối" else "Chưa kết nối",
+                if (connection.connected) stringResource(R.string.connected) else stringResource(R.string.disconnected),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (connection.connected) MaterialTheme.colorScheme.tertiary
@@ -93,7 +95,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             )
             Text(
                 if (connection.connected && connection.sessionName.isNotEmpty()) connection.sessionName
-                    else "Chạm nút để kết nối qua Worker của bạn",
+                    else stringResource(R.string.tap_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -107,11 +109,11 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             ) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     val worker = store.workerDomain
-                    InfoRow("Worker", worker ?: "Chưa deploy", worker?.let { { copy(it) } })
-                    InfoRow("Địa chỉ", store.hop1Address ?: worker ?: "Chưa đặt")
+                    InfoRow("Worker", worker ?: stringResource(R.string.not_deployed), worker?.let { { copy(it) } })
+                    InfoRow(stringResource(R.string.address), store.hop1Address ?: worker ?: stringResource(R.string.not_set))
                     InfoRow(
                         "Spoof SNI",
-                        if (vless?.contains("&spoof=") == true) store.spoofDomain.orEmpty() else "Không dùng"
+                        if (vless?.contains("&spoof=") == true) store.spoofDomain.orEmpty() else stringResource(R.string.not_used)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -124,7 +126,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                         IconButton(onClick = { showUuid = !showUuid }) {
                             Icon(
                                 if (showUuid) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (showUuid) "Ẩn UUID" else "Hiện UUID"
+                                if (showUuid) stringResource(R.string.hide_uuid) else stringResource(R.string.show_uuid)
                             )
                         }
                     }
@@ -135,7 +137,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             Button(
                 onClick = {
                     if (activity != null && !viewModel.importToMagic(activity)) {
-                        Toast.makeText(context, "Không mở được Magic V2Ray", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, context.getString(R.string.open_failed), Toast.LENGTH_LONG).show()
                     }
                 },
                 enabled = connection.magicInstalled && store.workerDomain != null,
@@ -143,7 +145,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             ) {
                 Icon(Icons.Filled.AddLink, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Thêm vào Magic V2Ray")
+                Text(stringResource(R.string.add_to_magic))
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
@@ -153,7 +155,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             ) {
                 Icon(Icons.Filled.ContentCopy, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Sao chép link vless")
+                Text(stringResource(R.string.copy_link))
             }
         }
     }
@@ -177,7 +179,7 @@ private fun PowerDial(connected: Boolean, enabled: Boolean, onClick: () -> Unit)
     ) {
         Icon(
             Icons.Filled.PowerSettingsNew,
-            if (connected) "Ngắt kết nối" else "Kết nối",
+            if (connected) stringResource(R.string.disconnect) else stringResource(R.string.connect),
             Modifier.size(64.dp),
             tint = if (connected) colors.onTertiaryContainer else colors.onPrimaryContainer
         )

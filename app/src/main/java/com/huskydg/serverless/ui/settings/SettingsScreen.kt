@@ -8,7 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.HopUriBuilder
 
@@ -27,21 +29,20 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Cài đặt") },
+            title = { Text(stringResource(R.string.settings)) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                 }
             }
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
 
-            Text("Hop 1 — Địa chỉ máy chủ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.server_address_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Nhập domain (vd: worker-domain.workers.dev) hoặc IP. Nếu nhập IP, Spoof SNI sẽ " +
-                    "tự động tắt vì không có tên miền để giả mạo.",
+                stringResource(R.string.server_address_help),
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(12.dp))
@@ -54,7 +55,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 label = { Text("Address") },
                 singleLine = true,
                 supportingText = {
-                    Text(if (isIp) "Nhận diện: IP literal" else "Nhận diện: domain")
+                    Text(if (isIp) stringResource(R.string.detected_ip) else stringResource(R.string.detected_domain))
                 },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -87,12 +88,11 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                                     spoofDomain = it
                                     store.spoofDomain = it
                                 },
-                                label = { Text("Spoof SNI domain (để trống = dùng Address)") },
+                                label = { Text(stringResource(R.string.spoof_label)) },
                                 placeholder = { Text("www.speedtest.net") },
                                 supportingText = {
                                     Text(
-                                        "Khi đặt, ứng dụng sẽ kết nối thẳng tới domain này thay vì Address " +
-                                            "(SNI/Host gửi lên luôn là domain Worker)."
+                                        stringResource(R.string.spoof_help)
                                     )
                                 },
                                 singleLine = true,
@@ -116,7 +116,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
 
             if (isIp) {
                 Text(
-                    "Spoof SNI bị ẩn vì Address hiện là một IP — không có domain nào để giả mạo SNI.",
+                    stringResource(R.string.spoof_hidden),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -125,15 +125,15 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
             Spacer(Modifier.height(20.dp))
-            Text("Thông tin Worker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.worker_info), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text("Domain: ${store.workerDomain ?: "chưa deploy"}", style = MaterialTheme.typography.bodyMedium)
+            Text("Domain: ${store.workerDomain ?: stringResource(R.string.not_deployed)}", style = MaterialTheme.typography.bodyMedium)
             Text("UUID: ${store.hop1Uuid}", style = MaterialTheme.typography.bodyMedium)
 
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
             Spacer(Modifier.height(20.dp))
-            Text("Tài khoản Cloudflare", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.cf_account), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             if (cloudflareAccount != null) {
                 Text(cloudflareAccount!!.name, style = MaterialTheme.typography.bodyMedium)
@@ -141,10 +141,10 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 OutlinedButton(onClick = {
                     viewModel.logoutCloudflare()
                     onLogout()
-                }) { Text("Đăng xuất") }
+                }) { Text(stringResource(R.string.log_out)) }
             } else {
                 Text(
-                    "Chưa đăng nhập Cloudflare.",
+                    stringResource(R.string.not_logged_in),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline
                 )
