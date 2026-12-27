@@ -49,4 +49,14 @@
     <string name="subdomain_hint">e.g. huskydg-relay</string>
     <string name="deploying">Deploying Worker…</string>
     <string name="deploy">Deploy Worker and continue</string>
+    <string name="token_guide">How to get an API token</string>
+    <string name="token_step_1">1. Open the API token page and tap “Create token”.</string>
+    <string name="token_step_2">2. Enter a name, then choose the “Edit Cloudflare Workers” template.</string>
+    <string name="token_step_3">3. Tap the pencil on “Zone policy” and on “Account policy” to edit them.</string>
+    <string name="token_step_4">4. Zone policy: choose “All zones”.</string>
+    <string name="token_step_5">5. Account policy: choose “All accounts”.</string>
+    <string name="token_step_6">6. Leave IP filtering empty and tap “Continue to summary”.</string>
+    <string name="token_step_7">7. Check the summary and tap “Create Token”.</string>
+    <string name="token_step_8">8. Copy the token now (it is shown only once) and paste it into the app. Never share it.</string>
+    <string name="close">Close</string>
 </resources>

@@ -27,12 +27,50 @@ Phone (Magic V2Ray) ── VLESS + WebSocket + TLS ──> your Cloudflare Worke
 ## Getting started
 
 1. Install Magic V2Ray and this app.
-2. Create a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with at least **Account → Workers Scripts: Edit**.
+2. Create a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with at least **Account → Workers Scripts: Edit**. See the [screenshot guide](#getting-an-api-token).
 3. Paste the token into the app, check it and choose an account.
 4. If the account has no `workers.dev` subdomain, enter a prefix.
 5. Tap **Deploy Worker and continue**, then tap the power button.
 
 The Worker is named `vless-serverless-hop1`. An existing Worker with that name is overwritten. To redeploy after an update, log out of Cloudflare and go through setup again.
+
+## Getting an API token
+
+Open the [API token page](https://dash.cloudflare.com/profile/api-tokens), then follow these steps.
+
+**1.** Open the API token page and tap “Create token”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_1.jpg" width="360" alt="1">
+
+**2.** Enter a name, then choose the “Edit Cloudflare Workers” template.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_2.jpg" width="360" alt="2">
+
+**3.** Tap the pencil on “Zone policy” and on “Account policy” to edit them.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_3.jpg" width="360" alt="3">
+
+**4.** Zone policy: choose “All zones”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_4.jpg" width="360" alt="4">
+
+**5.** Account policy: choose “All accounts”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_5.jpg" width="360" alt="5">
+
+**6.** Leave IP filtering empty and tap “Continue to summary”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_6.jpg" width="360" alt="6">
+
+**7.** Check the summary and tap “Create Token”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_7.jpg" width="360" alt="7">
+
+**8.** Copy the token now (it is shown only once) and paste it into the app. Never share it.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_8.jpg" width="360" alt="8">
+
+The template grants more than the app needs. For a narrower token, keep only **Account → Workers Scripts: Edit** and limit it to your own account.
 
 ## Settings
 

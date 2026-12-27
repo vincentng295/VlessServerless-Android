@@ -48,4 +48,14 @@
     <string name="subdomain_hint">vd: huskydg-relay</string>
     <string name="deploying">Đang deploy Worker…</string>
     <string name="deploy">Dựng Worker &amp; tiếp tục</string>
+    <string name="token_guide">Hướng dẫn lấy API token</string>
+    <string name="token_step_1">1. Mở trang API token rồi bấm “Create token”.</string>
+    <string name="token_step_2">2. Đặt tên, sau đó chọn mẫu “Edit Cloudflare Workers”.</string>
+    <string name="token_step_3">3. Bấm biểu tượng bút ở “Zone policy” và “Account policy” để chỉnh.</string>
+    <string name="token_step_4">4. Zone policy: chọn “All zones”.</string>
+    <string name="token_step_5">5. Account policy: chọn “All accounts”.</string>
+    <string name="token_step_6">6. Để trống phần lọc IP rồi bấm “Continue to summary”.</string>
+    <string name="token_step_7">7. Kiểm tra lại rồi bấm “Create Token”.</string>
+    <string name="token_step_8">8. Sao chép token ngay (chỉ hiện một lần) và dán vào app. Đừng chia sẻ token cho ai.</string>
+    <string name="close">Đóng</string>
 </resources>

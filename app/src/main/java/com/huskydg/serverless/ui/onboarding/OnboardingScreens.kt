@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -122,6 +123,9 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(8.dp))
+            var showGuide by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { showGuide = true }) { Text(stringResource(R.string.token_guide)) }
+            if (showGuide) TokenGuideDialog(onDismiss = { showGuide = false })
             TextButton(onClick = {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse("https://dash.cloudflare.com/profile/api-tokens"))

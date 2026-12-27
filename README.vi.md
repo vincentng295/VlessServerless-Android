@@ -27,12 +27,50 @@
 ## Bắt đầu
 
 1. Cài Magic V2Ray và ứng dụng này.
-2. Tạo [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) có ít nhất quyền **Account → Workers Scripts: Edit**.
+2. Tạo [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) có ít nhất quyền **Account → Workers Scripts: Edit**. Xem [hướng dẫn kèm ảnh](#lấy-api-token).
 3. Dán token vào ứng dụng, kiểm tra rồi chọn tài khoản.
 4. Nếu tài khoản chưa có subdomain `workers.dev`, hãy nhập một tiền tố.
 5. Bấm **Dựng Worker & tiếp tục**, sau đó bấm nút nguồn để kết nối.
 
 Worker có tên `vless-serverless-hop1`. Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Để triển khai lại sau khi cập nhật, hãy đăng xuất Cloudflare rồi thiết lập lại.
+
+## Lấy API token
+
+Mở [trang API token](https://dash.cloudflare.com/profile/api-tokens), rồi làm theo các bước sau.
+
+**1.** Mở trang API token rồi bấm “Create token”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_1.jpg" width="360" alt="1">
+
+**2.** Đặt tên, sau đó chọn mẫu “Edit Cloudflare Workers”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_2.jpg" width="360" alt="2">
+
+**3.** Bấm biểu tượng bút ở “Zone policy” và “Account policy” để chỉnh.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_3.jpg" width="360" alt="3">
+
+**4.** Zone policy: chọn “All zones”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_4.jpg" width="360" alt="4">
+
+**5.** Account policy: chọn “All accounts”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_5.jpg" width="360" alt="5">
+
+**6.** Để trống phần lọc IP rồi bấm “Continue to summary”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_6.jpg" width="360" alt="6">
+
+**7.** Kiểm tra lại rồi bấm “Create Token”.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_7.jpg" width="360" alt="7">
+
+**8.** Sao chép token ngay (chỉ hiện một lần) và dán vào app. Đừng chia sẻ token cho ai.
+
+<img src="app/src/main/res/drawable-nodpi/token_step_8.jpg" width="360" alt="8">
+
+Mẫu này cấp nhiều quyền hơn mức app cần. Muốn token hẹp hơn, hãy chỉ giữ **Account → Workers Scripts: Edit** và giới hạn ở tài khoản của bạn.
 
 ## Cài đặt
 
