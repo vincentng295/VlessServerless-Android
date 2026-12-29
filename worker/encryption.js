@@ -18,18 +18,17 @@ async function ecdh(privateKey, peer) {
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'X25519', public: pub }, privateKey, 256));
 }
 
-export function parseDecryption(str) {
+export function parseChannelConfig(str) {
   const p = str.split('.');
   const xorMode = ['native', 'xorpub', 'random'].indexOf(p[1]);
   const key = b64(p[p.length - 1]);
-  // One key only: relay chains and custom padding are not implemented.
   if (p.length !== 4 || p[0] !== 'mlkem768x25519plus' || xorMode < 0 || (key.length !== 32 && key.length !== 64)) {
     throw new Error('unsupported SERVER_SECRET');
   }
   return { xorMode, key };
 }
 
-let cached; // static key material, reused for the lifetime of the isolate
+let cached;
 async function staticKey(key) {
   if (cached?.id === key.join()) return cached;
   if (key.length === 64) {
@@ -54,7 +53,7 @@ function aead(context, key, aes) {
   const next = () => {
     for (let i = 11; i >= 0; i--) {
       nonce[i]++;
-      if (nonce[i]) break; // `++nonce[i]` would evaluate to 256, not 0, on wrap
+      if (nonce[i]) break;
     }
     return nonce;
   };
@@ -73,8 +72,7 @@ function aead(context, key, aes) {
   };
 }
 
-/** Wraps a server WebSocket: 'message' events carry plaintext, send() encrypts. */
-export function secureWebSocket(ws, cfg, early) {
+export function openCipherChannel(ws, cfg, early) {
   const on = { message: [], close: [], error: [] };
   const emit = (type, ev) => on[type].forEach((f) => f(ev));
   let buf = new Uint8Array(0), eof = false, wake = null;
@@ -129,7 +127,6 @@ export function secureWebSocket(ws, cfg, early) {
       lenBytes = hs.open(encLen);
     }
     const length = (lenBytes[0] << 8) | lenBytes[1];
-    // length 32 would be 0-RTT. We issue 0-second tickets, so clients never send it.
     if (length < 1184 + 32 + 16) throw new Error('bad client hello');
     const peer = hs.open(await read(length));
 
@@ -142,7 +139,7 @@ export function secureWebSocket(ws, cfg, early) {
     const rx = aead(peer.subarray(0, 1216), united, aes);
 
     const ticket = new Uint8Array(randomBytes(16));
-    ticket.set([0, 0]); // lifetime 0: a Worker isolate cannot keep sessions reliably
+    ticket.set([0, 0]);
     const pad = 100 + (randomBytes(2).readUInt16BE() % 1000);
     ws.send(cat(
       hs.seal(serverPub, null, new Uint8Array(12).fill(255)),
@@ -169,7 +166,6 @@ export function secureWebSocket(ws, cfg, early) {
     }
   }
 
-  // Deferred so that the caller can attach its listeners first.
   queueMicrotask(() => run().catch(() => {
     try { ws.close(); } catch (_) {}
     emit('close', {});
