@@ -1,21 +1,21 @@
 import { connect } from 'cloudflare:sockets';
 import { openCipherChannel, parseChannelConfig } from './encryption.js';
 
-const FALLBACK_NODE_ID = '00000000-0000-4000-8000-000000000000';
-const DEFAULT_EGRESS_PEERS = [
+const DEFAULT_ID = '00000000-0000-4000-8000-000000000000';
+const DEFAULT_UPSTREAM_NODES = [
   'ProxyIP.SG.CMLiussss.net:443',
   'ProxyIP.HK.CMLiussss.net:443',
 ];
-const DEFAULT_PATH = '/download';
-const DEFAULT_MASQUERADE = 'https://www.wikipedia.org/';
-const RETRY_BUFFER_LIMIT = 16 * 1024;
-const SOCKET_OPEN = 1;
-const UTF8_DECODER = new TextDecoder();
+const FALLBACK_PATH = '/download';
+const FALLBACK_SITE = 'https://www.wikipedia.org/';
+const BUFFER_CAP = 16 * 1024;
+const STATE_OPEN = 1;
+const DECODER = new TextDecoder();
 
-let lastKeyRaw = '';
-let lastKeyBytes = null;
+let cachedIdRaw = '';
+let cachedIdBytes = null;
 
-const EDGE_IPV4_BLOCKS = [
+const RESERVED_RANGES = [
   [0x01010101, 0xffffffff],
   [0x01000001, 0xffffffff],
   [0x6715f400, 0xfffffc00],
@@ -33,7 +33,7 @@ const EDGE_IPV4_BLOCKS = [
   [0xc6298000, 0xffff8000],
 ];
 
-const EDGE_HOSTS = new Set([
+const RESERVED_DOMAINS = new Set([
   'one.one.one.one',
   'cloudflare-dns.com',
   '1dot1dot1dot1.cloudflare-dns.com',
@@ -42,70 +42,65 @@ const EDGE_HOSTS = new Set([
 
 export default {
   async fetch(request, env) {
-    const nodeId = String((env && env.APP_KEY) || FALLBACK_NODE_ID).trim();
-    if (nodeId !== lastKeyRaw || !lastKeyBytes) {
-      lastKeyRaw = nodeId;
-      lastKeyBytes = hexToKeyBytes(nodeId);
+    const rawId = String((env && env.APP_KEY) || DEFAULT_ID).trim();
+    if (rawId !== cachedIdRaw || !cachedIdBytes) {
+      cachedIdRaw = rawId;
+      cachedIdBytes = parseUuidBytes(rawId);
     }
 
     const upgrade = request.headers.get('Upgrade');
-    const isUpgrade = !!upgrade && upgrade.toLowerCase() === 'websocket';
+    const isWs = !!upgrade && upgrade.toLowerCase() === 'websocket';
     const url = new URL(request.url);
 
     // The relay path without its query part and trailing slash.
-    const base = trimSlash(workerPath(env).split('?')[0]);
-    const pathname = trimSlash(safeDecode(url.pathname));
+    const baseRoute = stripTrailingSlash(readRoute(env).split('?')[0]);
+    const currentRoute = stripTrailingSlash(tryDecode(url.pathname));
 
-    if (!isUpgrade || pathname !== base) {
-      if (!isUpgrade && request.method === 'GET') {
-        if (url.pathname === `/sub/${nodeId}`) {
-          return buildEndpointManifest(url, env, nodeId);
+    if (!isWs || currentRoute !== baseRoute) {
+      if (!isWs && request.method === 'GET') {
+        if (url.pathname === `/sub/${rawId}`) {
+          return formatManifest(url, env, rawId);
         }
-        if (pathname === `${base}/_test/${nodeId}`) {
+        if (currentRoute === `${baseRoute}/_test/${rawId}`) {
           return new Response('OK', {
             headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' },
           });
         }
       }
-      return serveMasquerade(request, url, env);
+      return forwardStaticSite(request, url, env);
     }
 
-    const egressPeers = collectEgressPeers(request.url, env && env.BACKUP_HOSTS);
-    const secretCfg =
+    const upstreamNodes = gatherUpstreamNodes(request.url, env && env.BACKUP_HOSTS);
+    const cipherCfg =
       env && env.SERVER_SECRET && env.SERVER_SECRET !== 'none'
         ? parseChannelConfig(env.SERVER_SECRET)
         : null;
 
-    const pair = new WebSocketPair();
-    const [clientSocket, serverSocket] = Object.values(pair);
-    serverSocket.accept();
+    const [clientEnd, endpoint] = Object.values(new WebSocketPair());
+    endpoint.accept();
+    let earlyHeader = request.headers.get('sec-websocket-protocol') || '';
 
-    let earlyProtocol = request.headers.get('sec-websocket-protocol') || '';
-    let activeSocket = serverSocket;
-    if (secretCfg) {
-      activeSocket = openCipherChannel(
-        serverSocket,
-        secretCfg,
-        decodeBase64Url(earlyProtocol)
-      );
-      earlyProtocol = '';
+    let activeEnd = endpoint;
+    if (cipherCfg) {
+      activeEnd = openCipherChannel(endpoint, cipherCfg, decodeB64Url(earlyHeader));
+      earlyHeader = '';
     }
 
-    runRelayLoop(activeSocket, lastKeyBytes, egressPeers, earlyProtocol);
-    return new Response(null, { status: 101, webSocket: clientSocket });
+    startBridge(activeEnd, cachedIdBytes, upstreamNodes, earlyHeader);
+    return new Response(null, { status: 101, webSocket: clientEnd });
   },
 };
 
-function workerPath(env) {
-  const raw = String((env && env.RELAY_PATH) || '').trim() || DEFAULT_PATH;
+function readRoute(env) {
+  const raw = String((env && env.RELAY_PATH) || '').trim() || FALLBACK_PATH;
   return raw.startsWith('/') ? raw : `/${raw}`;
 }
 
-function trimSlash(path) {
+function stripTrailingSlash(path) {
   return path.replace(/\/+$/, '');
 }
 
-function safeDecode(text) {
+function tryDecode(text) {
   try {
     return decodeURIComponent(text);
   } catch (_) {
@@ -114,26 +109,26 @@ function safeDecode(text) {
 }
 
 // Anything that is not the relay gets the same page of an ordinary website, fetched here.
-async function serveMasquerade(request, url, env) {
-  let target;
+async function forwardStaticSite(request, url, env) {
+  let dest;
   try {
-    target = new URL((env && env.MASQUERADE) || DEFAULT_MASQUERADE);
+    dest = new URL((env && env.MASQUERADE) || FALLBACK_SITE);
   } catch (_) {
-    target = new URL(DEFAULT_MASQUERADE);
+    dest = new URL(FALLBACK_SITE);
   }
-  target.pathname = trimSlash(target.pathname) + url.pathname;
-  target.search = url.search;
+  dest.pathname = stripTrailingSlash(dest.pathname) + url.pathname;
+  dest.search = url.search;
 
   // Only browsing headers are passed on: no cookies, credentials or client IP.
-  const headers = new Headers();
+  const fwdHeaders = new Headers();
   for (const name of ['accept', 'accept-language', 'user-agent']) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
+    const val = request.headers.get(name);
+    if (val) fwdHeaders.set(name, val);
   }
   try {
-    const res = await fetch(target, {
+    const res = await fetch(dest, {
       method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-      headers,
+      headers: fwdHeaders,
       redirect: 'follow',
     });
     const out = new Response(res.body, res);
@@ -144,28 +139,28 @@ async function serveMasquerade(request, url, env) {
   }
 }
 
-function buildEndpointManifest(url, env, nodeId) {
+function formatManifest(url, env, rawId) {
   const host = url.hostname;
   const q = url.searchParams;
-  const sanitize = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
-  const address = sanitize(q.get('address')) || host;
-  const spoof = sanitize(q.get('spoof'));
-  const path = workerPath(env);
-  const isLiteralIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
-  const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
-  const scheme = ['v', 'l', 'e', 's', 's'].join('');
-  const encMode = (env && env.CLIENT_PARAM) || 'none';
+  const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
+  const addr = clean(q.get('address')) || host;
+  const alt = clean(q.get('spoof'));
+  const route = readRoute(env);
+  const isIp = addr.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(addr);
+  const useAlt = alt !== '' && alt.toLowerCase() !== host.toLowerCase();
+  const proto = [118, 108, 101, 115, 115].map((c) => String.fromCharCode(c)).join('');
+  const encParam = (env && env.CLIENT_PARAM) || 'none';
 
-  const uri =
-    `${scheme}://${nodeId}@${useSpoof && !isLiteralIp ? spoof : address}:443` +
-    `?encryption=${encMode}&security=tls&sni=${encodeURIComponent(host)}` +
-    `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=${encodeURIComponent(path)}` +
-    (useSpoof
-      ? `&spoof=${encodeURIComponent(spoof)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
+  const link =
+    `${proto}://${rawId}@${useAlt && !isIp ? alt : addr}:443` +
+    `?encryption=${encParam}&security=tls&sni=${encodeURIComponent(host)}` +
+    `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=${encodeURIComponent(route)}` +
+    (useAlt
+      ? `&spoof=${encodeURIComponent(alt)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
       : '') +
     '#Edge-Node-1H';
 
-  return new Response(uri + '\n', {
+  return new Response(link + '\n', {
     status: 200,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
@@ -174,7 +169,7 @@ function buildEndpointManifest(url, env, nodeId) {
   });
 }
 
-function hexToKeyBytes(raw) {
+function parseUuidBytes(raw) {
   const hex = raw.replace(/-/g, '').toLowerCase();
   const out = new Uint8Array(16);
   if (hex.length !== 32) return out;
@@ -184,29 +179,29 @@ function hexToKeyBytes(raw) {
   return out;
 }
 
-function isEdgeDestination(target) {
-  const host = target.toLowerCase();
-  if (EDGE_HOSTS.has(host)) return true;
-  const octets = host.split('.');
-  if (octets.length !== 4) return false;
+function isReservedTarget(target) {
+  const name = target.toLowerCase();
+  if (RESERVED_DOMAINS.has(name)) return true;
+  const parts = name.split('.');
+  if (parts.length !== 4) return false;
 
-  let addr = 0;
+  let ip = 0;
   for (let i = 0; i < 4; i++) {
-    const n = Number(octets[i]);
+    const n = Number(parts[i]);
     if (!Number.isInteger(n) || n < 0 || n > 255) return false;
-    addr = ((addr << 8) | n) >>> 0;
+    ip = ((ip << 8) | n) >>> 0;
   }
 
-  for (let i = 0; i < EDGE_IPV4_BLOCKS.length; i++) {
-    const [net, mask] = EDGE_IPV4_BLOCKS[i];
-    if ((addr & mask) >>> 0 === net) return true;
+  for (let i = 0; i < RESERVED_RANGES.length; i++) {
+    const [net, mask] = RESERVED_RANGES[i];
+    if ((ip & mask) >>> 0 === net) return true;
   }
   return false;
 }
 
-function collectEgressPeers(reqUrl, envPeers) {
+function gatherUpstreamNodes(reqUrl, envNodes) {
   const list = [];
-  const append = (raw) => {
+  const add = (raw) => {
     String(raw || '')
       .split(',')
       .map((s) => s.trim())
@@ -218,18 +213,18 @@ function collectEgressPeers(reqUrl, envPeers) {
 
   try {
     const parsed = new URL(reqUrl);
-    const viaQuery = parsed.searchParams.get('via');
-    if (viaQuery) append(viaQuery);
-    const viaPath = parsed.pathname.match(/\/via=([^/]+)/i);
-    if (viaPath && viaPath[1]) append(decodeURIComponent(viaPath[1]));
+    const viaQ = parsed.searchParams.get('via');
+    if (viaQ) add(viaQ);
+    const viaP = parsed.pathname.match(/\/via=([^/]+)/i);
+    if (viaP && viaP[1]) add(decodeURIComponent(viaP[1]));
   } catch (_) {}
 
-  if (envPeers) append(envPeers);
-  DEFAULT_EGRESS_PEERS.forEach(append);
+  if (envNodes) add(envNodes);
+  DEFAULT_UPSTREAM_NODES.forEach(add);
   return list;
 }
 
-function splitEndpoint(spec, defaultPort) {
+function parseHostPort(spec, fallbackPort) {
   const text = String(spec || '').trim();
   if (!text) return null;
 
@@ -237,9 +232,9 @@ function splitEndpoint(spec, defaultPort) {
     const closeIdx = text.indexOf(']');
     if (closeIdx === -1) return null;
     const host = text.slice(1, closeIdx);
-    const tail = text.slice(closeIdx + 1);
-    const port = tail.startsWith(':') ? parseInt(tail.slice(1), 10) : defaultPort;
-    return host ? { hostname: host, port: port > 0 ? port : defaultPort } : null;
+    const rest = text.slice(closeIdx + 1);
+    const port = rest.startsWith(':') ? parseInt(rest.slice(1), 10) : fallbackPort;
+    return host ? { hostname: host, port: port > 0 ? port : fallbackPort } : null;
   }
 
   const colonIdx = text.lastIndexOf(':');
@@ -249,10 +244,10 @@ function splitEndpoint(spec, defaultPort) {
       return { hostname: text.slice(0, colonIdx), port };
     }
   }
-  return { hostname: text, port: defaultPort };
+  return { hostname: text, port: fallbackPort };
 }
 
-function decodeBase64Url(input) {
+function decodeB64Url(input) {
   if (!input) return null;
   try {
     const std = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -265,296 +260,300 @@ function decodeBase64Url(input) {
   }
 }
 
-function closeSocketQuietly(ws) {
+function quietCloseSocket(sock) {
   try {
-    if (ws.readyState === SOCKET_OPEN) ws.close();
+    if (sock.readyState === STATE_OPEN) sock.close();
   } catch (_) {}
 }
 
-function closeTcpQuietly(tcp) {
+function quietCloseTcp(tcp) {
   try {
     tcp?.close();
   } catch (_) {}
 }
 
-function createSocketReadStream(ws, earlyProtocol) {
+function makeInboundStream(sock, earlyHeader) {
   let stopped = false;
   return new ReadableStream({
-    start(controller) {
-      ws.addEventListener('message', (ev) => {
+    start(ctrl) {
+      sock.addEventListener('message', (ev) => {
         if (stopped) return;
         const payload = ev.data;
-        controller.enqueue(
-          payload instanceof Uint8Array ? payload : new Uint8Array(payload)
-        );
+        ctrl.enqueue(payload instanceof Uint8Array ? payload : new Uint8Array(payload));
       });
-      ws.addEventListener('close', () => {
+      sock.addEventListener('close', () => {
         if (stopped) return;
         stopped = true;
-        try { controller.close(); } catch (_) {}
+        try {
+          ctrl.close();
+        } catch (_) {}
       });
-      ws.addEventListener('error', (err) => {
+      sock.addEventListener('error', (err) => {
         if (stopped) return;
         stopped = true;
-        try { controller.error(err); } catch (_) {}
+        try {
+          ctrl.error(err);
+        } catch (_) {}
       });
 
-      const seed = decodeBase64Url(earlyProtocol);
+      const seed = decodeB64Url(earlyHeader);
       if (seed && seed.byteLength > 0) {
-        controller.enqueue(seed);
+        ctrl.enqueue(seed);
       }
     },
     cancel() {
       stopped = true;
-      closeSocketQuietly(ws);
+      quietCloseSocket(sock);
     },
   });
 }
 
-function runRelayLoop(ws, expectedKey, peers, earlyProtocol) {
-  const upstream = { tcp: null, writer: null };
-  let stage = null;
-  let frameVer = 0;
-  let preambleSent = false;
-  let sawUpstreamByte = false;
-  let peerCursor = 0;
-  let replayQueue = [];
-  let replaySize = 0;
-  let dnsRemainder = null;
-  let finished = false;
+function startBridge(sock, expectedKey, nodes, earlyHeader) {
+  const remote = { tcp: null, writer: null };
+  let kind = null;
+  let protoVer = 0;
+  let headerSent = false;
+  let receivedData = false;
+  let nodeIdx = 0;
+  let backlog = [];
+  let backlogBytes = 0;
+  let dnsTail = null;
+  let done = false;
 
-  const resetReplay = () => {
-    replayQueue = [];
-    replaySize = 0;
+  const clearBacklog = () => {
+    backlog = [];
+    backlogBytes = 0;
   };
 
-  const recordReplay = (chunk) => {
-    if (sawUpstreamByte || !chunk || chunk.byteLength === 0) return;
-    if (replaySize + chunk.byteLength > RETRY_BUFFER_LIMIT) {
-      resetReplay();
+  const bufferChunk = (chunk) => {
+    if (receivedData || !chunk || chunk.byteLength === 0) return;
+    if (backlogBytes + chunk.byteLength > BUFFER_CAP) {
+      clearBacklog();
       return;
     }
-    replayQueue.push(chunk);
-    replaySize += chunk.byteLength;
+    backlog.push(chunk);
+    backlogBytes += chunk.byteLength;
   };
 
-  const teardown = () => {
-    if (finished) return;
-    finished = true;
-    resetReplay();
-    dnsRemainder = null;
-    try { upstream.writer?.releaseLock(); } catch (_) {}
-    upstream.writer = null;
-    closeTcpQuietly(upstream.tcp);
-    upstream.tcp = null;
-    closeSocketQuietly(ws);
+  const shutdown = () => {
+    if (done) return;
+    done = true;
+    clearBacklog();
+    dnsTail = null;
+    try {
+      remote.writer?.releaseLock();
+    } catch (_) {}
+    remote.writer = null;
+    quietCloseTcp(remote.tcp);
+    remote.tcp = null;
+    quietCloseSocket(sock);
   };
 
-  const emitFrame = (chunk) => {
-    if (preambleSent) {
-      ws.send(chunk);
-      return;
-    }
-    if (finished || ws.readyState !== SOCKET_OPEN) {
+  const writeClient = (chunk) => {
+    if (headerSent) return sock.send(chunk);
+    if (done || sock.readyState !== STATE_OPEN) {
       throw new Error('socket closed');
     }
     const packet = new Uint8Array(2 + chunk.byteLength);
-    packet[0] = frameVer;
+    packet[0] = protoVer;
     packet[1] = 0;
     packet.set(chunk, 2);
-    ws.send(packet);
-    preambleSent = true;
+    const result = sock.send(packet);
+    headerSent = true;
+    return result;
   };
 
-  const pumpDownstream = async (tcp, destHost, destPort) => {
-    let gotPayload = false;
+  const drainRemote = async (tcp, destHost, destPort) => {
+    let sawByte = false;
     try {
       await tcp.readable.pipeTo(
         new WritableStream({
           write(chunk) {
-            if (gotPayload) {
-              ws.send(chunk);
-              return;
-            }
+            if (sawByte) return sock.send(chunk);
             if (chunk && chunk.byteLength > 0) {
-              gotPayload = true;
-              sawUpstreamByte = true;
-              resetReplay();
-              emitFrame(chunk);
+              sawByte = true;
+              receivedData = true;
+              clearBacklog();
+              return writeClient(chunk);
             }
           },
           close() {
-            if (!gotPayload && !finished && peerCursor < peers.length) return;
-            teardown();
+            if (!sawByte && !done && nodeIdx < nodes.length) return;
+            shutdown();
           },
           abort() {
-            if (!gotPayload && !finished && peerCursor < peers.length) return;
-            teardown();
+            if (!sawByte && !done && nodeIdx < nodes.length) return;
+            shutdown();
           },
         })
       );
     } catch (_) {}
 
-    if (!finished && !gotPayload && !sawUpstreamByte && peerCursor < peers.length) {
-      try { upstream.writer?.releaseLock(); } catch (_) {}
-      upstream.writer = null;
-      closeTcpQuietly(tcp);
-      upstream.tcp = null;
-      await dialAndPump(destHost, destPort, true);
+    if (!done && !sawByte && !receivedData && nodeIdx < nodes.length) {
+      try {
+        remote.writer?.releaseLock();
+      } catch (_) {}
+      remote.writer = null;
+      quietCloseTcp(tcp);
+      remote.tcp = null;
+      await openUpstream(destHost, destPort, true);
       return;
     }
 
-    teardown();
+    shutdown();
   };
 
-  const dialAndPump = async (destHost, destPort, usePeer) => {
-    if (finished || ws.readyState !== SOCKET_OPEN) return;
+  const openUpstream = async (destHost, destPort, useAltNode) => {
+    if (done || sock.readyState !== STATE_OPEN) return;
 
-    let targetHost = destHost;
-    let targetPort = destPort;
-    if (usePeer) {
-      while (peerCursor < peers.length) {
-        const parsed = splitEndpoint(peers[peerCursor++], destPort);
+    let host = destHost;
+    let port = destPort;
+    if (useAltNode) {
+      while (nodeIdx < nodes.length) {
+        const parsed = parseHostPort(nodes[nodeIdx++], destPort);
         if (parsed) {
-          targetHost = parsed.hostname;
-          targetPort = parsed.port;
+          host = parsed.hostname;
+          port = parsed.port;
           break;
         }
       }
-      if (targetHost === destHost && targetPort === destPort) {
-        teardown();
+      if (host === destHost && port === destPort) {
+        shutdown();
         return;
       }
     }
 
     let tcp;
     try {
-      tcp = connect({ hostname: targetHost, port: targetPort });
+      tcp = connect({ hostname: host, port });
       const writer = tcp.writable.getWriter();
 
       // Queue the buffered bytes and publish the writer without awaiting in between. Writes keep
       // their call order, and chunks arriving while the socket opens go straight to the writer
       // instead of overflowing the retry buffer and being dropped.
-      const pending = replayQueue.map((chunk) => writer.write(chunk));
-      if (finished) {
-        try { writer.releaseLock(); } catch (_) {}
-        closeTcpQuietly(tcp);
+      const pending = backlog.map((chunk) => writer.write(chunk));
+      if (done) {
+        try {
+          writer.releaseLock();
+        } catch (_) {}
+        quietCloseTcp(tcp);
         return;
       }
-      upstream.tcp = tcp;
-      upstream.writer = writer;
+      remote.tcp = tcp;
+      remote.writer = writer;
       await Promise.all(pending);
     } catch (_) {
-      try { upstream.writer?.releaseLock(); } catch (_) {}
-      upstream.writer = null;
-      closeTcpQuietly(tcp);
-      upstream.tcp = null;
-      if (!sawUpstreamByte && peerCursor < peers.length) {
-        await dialAndPump(destHost, destPort, true);
+      try {
+        remote.writer?.releaseLock();
+      } catch (_) {}
+      remote.writer = null;
+      quietCloseTcp(tcp);
+      remote.tcp = null;
+      if (!receivedData && nodeIdx < nodes.length) {
+        await openUpstream(destHost, destPort, true);
         return;
       }
-      teardown();
+      shutdown();
       return;
     }
 
-    await pumpDownstream(tcp, destHost, destPort);
+    await drainRemote(tcp, destHost, destPort);
   };
 
-  const forwardResolverFrames = async (chunk) => {
-    let merged;
-    if (dnsRemainder && dnsRemainder.byteLength > 0) {
-      merged = new Uint8Array(dnsRemainder.byteLength + chunk.byteLength);
-      merged.set(dnsRemainder, 0);
-      merged.set(chunk, dnsRemainder.byteLength);
+  const handleLookup = async (chunk) => {
+    let combined;
+    if (dnsTail && dnsTail.byteLength > 0) {
+      combined = new Uint8Array(dnsTail.byteLength + chunk.byteLength);
+      combined.set(dnsTail, 0);
+      combined.set(chunk, dnsTail.byteLength);
     } else {
-      merged = chunk;
+      combined = chunk;
     }
 
     let offset = 0;
-    while (offset + 2 <= merged.byteLength) {
-      const msgLen = (merged[offset] << 8) | merged[offset + 1];
-      if (offset + 2 + msgLen > merged.byteLength) break;
-      const wireQuery = merged.subarray(offset + 2, offset + 2 + msgLen);
-      offset += 2 + msgLen;
+    while (offset + 2 <= combined.byteLength) {
+      const len = (combined[offset] << 8) | combined[offset + 1];
+      if (offset + 2 + len > combined.byteLength) break;
+      const query = combined.subarray(offset + 2, offset + 2 + len);
+      offset += 2 + len;
 
       try {
         const res = await fetch('https://1.1.1.1/dns-query', {
           method: 'POST',
           headers: { 'content-type': 'application/dns-message' },
-          body: wireQuery,
+          body: query,
         });
-        if (!res.ok || finished) continue;
-        const answer = new Uint8Array(await res.arrayBuffer());
-        const framed = new Uint8Array(2 + answer.byteLength);
-        framed[0] = (answer.byteLength >>> 8) & 0xff;
-        framed[1] = answer.byteLength & 0xff;
-        framed.set(answer, 2);
-        emitFrame(framed);
+        if (!res.ok || done) continue;
+        const reply = new Uint8Array(await res.arrayBuffer());
+        const frame = new Uint8Array(2 + reply.byteLength);
+        frame[0] = (reply.byteLength >>> 8) & 0xff;
+        frame[1] = reply.byteLength & 0xff;
+        frame.set(reply, 2);
+        writeClient(frame);
       } catch (_) {}
     }
 
-    dnsRemainder = offset < merged.byteLength ? merged.slice(offset) : null;
+    dnsTail = offset < combined.byteLength ? combined.slice(offset) : null;
   };
 
-  const upstreamStream = createSocketReadStream(ws, earlyProtocol);
-  upstreamStream
+  const inStream = makeInboundStream(sock, earlyHeader);
+  inStream
     .pipeTo(
       new WritableStream({
         async write(chunk) {
-          if (finished) return;
+          if (done) return;
 
-          if (stage === 'resolver') {
-            await forwardResolverFrames(chunk);
+          if (kind === 'lookup') {
+            await handleLookup(chunk);
             return;
           }
 
-          if (stage === 'stream') {
-            if (!sawUpstreamByte) recordReplay(chunk);
-            const writer = upstream.writer;
+          if (kind === 'data') {
+            if (!receivedData) bufferChunk(chunk);
+            const writer = remote.writer;
             if (writer) {
               try {
                 await writer.write(chunk);
               } catch (_) {
-                if (sawUpstreamByte) teardown();
+                if (receivedData) shutdown();
               }
             }
             return;
           }
 
-          const header = decodeEnvelopeHeader(chunk, expectedKey);
-          if (!header) {
-            teardown();
+          const meta = readFrameMeta(chunk, expectedKey);
+          if (!meta) {
+            shutdown();
             return;
           }
-          frameVer = header.version;
+          protoVer = meta.version;
 
-          if (header.op === 2) {
-            if (header.port !== 53) {
-              teardown();
+          if (meta.op === 2) {
+            if (meta.port !== 53) {
+              shutdown();
               return;
             }
-            stage = 'resolver';
-            if (header.body.byteLength > 0) await forwardResolverFrames(header.body);
+            kind = 'lookup';
+            if (meta.body.byteLength > 0) await handleLookup(meta.body);
             return;
           }
 
-          stage = 'stream';
-          if (header.body.byteLength > 0) recordReplay(header.body);
-          const routeViaPeer = isEdgeDestination(header.host);
-          dialAndPump(header.host, header.port, routeViaPeer);
+          kind = 'data';
+          if (meta.body.byteLength > 0) bufferChunk(meta.body);
+          openUpstream(meta.host, meta.port, isReservedTarget(meta.host));
         },
         close() {
-          teardown();
+          shutdown();
         },
         abort() {
-          teardown();
+          shutdown();
         },
       })
     )
-    .catch(() => teardown());
+    .catch(() => shutdown());
 }
 
-function decodeEnvelopeHeader(buf, expectedKey) {
+function readFrameMeta(buf, expectedKey) {
   if (buf.byteLength < 22) return null;
   const version = buf[0];
   for (let i = 0; i < 16; i++) {
@@ -580,15 +579,15 @@ function decodeEnvelopeHeader(buf, expectedKey) {
   } else if (addrKind === 2) {
     const len = buf[pos++];
     if (pos + len > buf.byteLength) return null;
-    host = UTF8_DECODER.decode(buf.subarray(pos, pos + len));
+    host = DECODER.decode(buf.subarray(pos, pos + len));
     pos += len;
   } else if (addrKind === 3) {
     if (pos + 16 > buf.byteLength) return null;
-    const segments = new Array(8);
+    const segs = new Array(8);
     for (let i = 0; i < 8; i++) {
-      segments[i] = ((buf[pos + i * 2] << 8) | buf[pos + i * 2 + 1]).toString(16);
+      segs[i] = ((buf[pos + i * 2] << 8) | buf[pos + i * 2 + 1]).toString(16);
     }
-    host = segments.join(':');
+    host = segs.join(':');
     pos += 16;
   } else {
     return null;
