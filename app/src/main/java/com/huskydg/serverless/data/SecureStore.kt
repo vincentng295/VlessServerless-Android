@@ -92,6 +92,16 @@ class SecureStore(context: Context) {
         get() = prefs.getString("hop1_path", null)
         set(v) = prefs.edit().putString("hop1_path", v).apply()
 
+    /** Path the deployed Worker expects; null for Workers that accept any path. */
+    var workerPath: String?
+        get() = prefs.getString("worker_path", null)
+        set(v) = prefs.edit().putString("worker_path", v).apply()
+
+    /** Website shown for a wrong path or UUID, as typed; applied on deploy. */
+    var masqueradeUrl: String?
+        get() = prefs.getString("masquerade_url", null)
+        set(v) = prefs.edit().putString("masquerade_url", v).apply()
+
     var spoofEnabled: Boolean
         get() = prefs.getBoolean("spoof_enabled", true)
         set(v) = prefs.edit().putBoolean("spoof_enabled", v).apply()

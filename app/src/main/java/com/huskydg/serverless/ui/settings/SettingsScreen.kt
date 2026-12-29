@@ -26,6 +26,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
 
     var address by remember { mutableStateOf(store.hop1Address ?: store.workerDomain ?: "") }
     var path by remember { mutableStateOf(store.hop1Path ?: HopUriBuilder.DEFAULT_PATH) }
+    var masquerade by remember { mutableStateOf(store.masqueradeUrl ?: HopUriBuilder.DEFAULT_MASQUERADE) }
     var spoofEnabled by remember { mutableStateOf(store.spoofEnabled) }
     var spoofDomain by remember { mutableStateOf(store.spoofDomain ?: "") }
     var spoofMethod by remember { mutableStateOf(store.spoofMethod) }
@@ -82,6 +83,19 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 label = { Text("Path") },
                 placeholder = { Text(HopUriBuilder.DEFAULT_PATH) },
                 supportingText = { Text(stringResource(R.string.path_help)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = masquerade,
+                onValueChange = {
+                    masquerade = it
+                    store.masqueradeUrl = it
+                },
+                label = { Text(stringResource(R.string.masquerade_label)) },
+                placeholder = { Text(HopUriBuilder.DEFAULT_MASQUERADE) },
+                supportingText = { Text(stringResource(R.string.masquerade_help)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

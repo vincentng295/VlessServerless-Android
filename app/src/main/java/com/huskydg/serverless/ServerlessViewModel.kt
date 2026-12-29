@@ -112,13 +112,16 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                     val uuid = store.hop1Uuid
                     val js = getApplication<Application>().assets.open("worker.js").bufferedReader().use { it.readText() }
                     val keys = VlessKeys.generate()
-                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys) {
+                    val path = HopUriBuilder.normalizePath(store.hop1Path.orEmpty())
+                    val masquerade = HopUriBuilder.normalizeMasquerade(store.masqueradeUrl.orEmpty())
+                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys, path, masquerade) {
                         uploaded = true
                         // Only the public half is kept; the private key lives in the Worker secret.
                         store.vlessEncryption = keys.encryption
+                        store.workerPath = path
                     }
                     _deployState.value = DeployState.Verifying
-                    check(client.waitUntilReady(deployed)) {
+                    check(client.waitUntilReady(deployed, path, uuid)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
                     }
                     deployed
@@ -197,7 +200,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
             spoofMethod = store.spoofMethod,
             workerDomain = store.workerDomain,
             encryption = store.vlessEncryption ?: "none",
-            path = HopUriBuilder.normalizePath(store.hop1Path.orEmpty())
+            path = store.workerPath ?: "/"
         )
     }
 
@@ -221,7 +224,6 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         val settings = hop1Settings() ?: return false
         val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
             .appendQueryParameter("address", settings.address)
-            .appendQueryParameter("path", settings.path)
         val spoof = HopUriBuilder.effectiveSpoof(settings)
         if (spoof != null) {
             sub.appendQueryParameter("spoof", spoof)

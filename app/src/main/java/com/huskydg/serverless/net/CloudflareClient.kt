@@ -92,7 +92,7 @@ class CloudflareClient(private val apiToken: String) {
      * PUT /accounts/{id}/workers/scripts/{name} — uploads the Hop-1 worker module and binds the
      * UUID as a plain_text var in the same call (multipart: metadata + script content).
      */
-    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, decryption: String, encryption: String) {
+    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, decryption: String, encryption: String, path: String, masquerade: String) {
         val metadata = JSONObject()
             .put("main_module", "worker.js")
             .put(
@@ -103,6 +103,10 @@ class CloudflareClient(private val apiToken: String) {
                     JSONObject().put("type", "secret_text").put("name", "SERVER_SECRET").put("text", decryption)
                 ).put(
                     JSONObject().put("type", "plain_text").put("name", "CLIENT_PARAM").put("text", encryption)
+                ).put(
+                    JSONObject().put("type", "plain_text").put("name", "RELAY_PATH").put("text", path)
+                ).put(
+                    JSONObject().put("type", "plain_text").put("name", "MASQUERADE").put("text", masquerade)
                 )
             )
             .put("compatibility_date", "2024-09-23")
@@ -136,13 +140,13 @@ class CloudflareClient(private val apiToken: String) {
     }
 
     /**
-     * Polls `https://<domain>/` until the Worker answers 200 "OK". A new route or workers.dev
+     * Polls `https://<domain><path>/_test/<uuid>` until the Worker answers 200 "OK". A new route or workers.dev
      * subdomain can take a while to get DNS and TLS. Returns false after [timeoutMs].
      * No API token is sent to the Worker.
      */
-    fun waitUntilReady(domain: String, timeoutMs: Long = 120_000, intervalMs: Long = 3_000): Boolean {
+    fun waitUntilReady(domain: String, path: String, uuid: String, timeoutMs: Long = 120_000, intervalMs: Long = 3_000): Boolean {
         val probe = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
-        val request = Request.Builder().url("https://$domain/").header("Cache-Control", "no-cache").build()
+        val request = Request.Builder().url("https://$domain${path.substringBefore('?').trimEnd('/')}/_test/$uuid").header("Cache-Control", "no-cache").build()
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (true) {
             val ready = try {
@@ -162,7 +166,7 @@ class CloudflareClient(private val apiToken: String) {
      * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
      * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
      */
-    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys, onUploaded: () -> Unit = {}): String {
+    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys, path: String, masquerade: String, onUploaded: () -> Unit = {}): String {
         verifyToken()
         var subdomain = getWorkersSubdomain(accountId)
         if (subdomain == null) {
@@ -171,7 +175,7 @@ class CloudflareClient(private val apiToken: String) {
             setWorkersSubdomain(accountId, prefix)
             subdomain = prefix
         }
-        deployWorker(accountId, scriptName, moduleJs, uuid, keys.decryption, keys.encryption)
+        deployWorker(accountId, scriptName, moduleJs, uuid, keys.decryption, keys.encryption, path, masquerade)
         onUploaded()
         enableWorkerDevRoute(accountId, scriptName)
         return "$scriptName.$subdomain.workers.dev"

@@ -42,6 +42,18 @@ object HopUriBuilder {
         }
     }
 
+    const val DEFAULT_MASQUERADE = "https://www.wikipedia.org/"
+
+    /** Blank means [DEFAULT_MASQUERADE]; a missing scheme becomes https. */
+    fun normalizeMasquerade(url: String): String {
+        val u = url.trim()
+        return when {
+            u.isEmpty() -> DEFAULT_MASQUERADE
+            u.contains("://") -> u
+            else -> "https://$u"
+        }
+    }
+
     data class Hop1Settings(
         val address: String,
         val uuid: String,
@@ -53,7 +65,7 @@ object HopUriBuilder {
         /** The deployed Worker's domain; spoofing it with itself is pointless. */
         val workerDomain: String? = null,
         val encryption: String = "none",
-        /** WebSocket request path; the Worker accepts any path. */
+        /** WebSocket request path; must match the deployed Worker. */
         val path: String = DEFAULT_PATH
     )
 

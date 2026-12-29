@@ -6,6 +6,8 @@ const DEFAULT_EGRESS_PEERS = [
   'ProxyIP.SG.CMLiussss.net:443',
   'ProxyIP.HK.CMLiussss.net:443',
 ];
+const DEFAULT_PATH = '/download';
+const DEFAULT_MASQUERADE = 'https://www.wikipedia.org/';
 const RETRY_BUFFER_LIMIT = 16 * 1024;
 const SOCKET_OPEN = 1;
 const UTF8_DECODER = new TextDecoder();
@@ -50,14 +52,22 @@ export default {
     const isUpgrade = !!upgrade && upgrade.toLowerCase() === 'websocket';
     const url = new URL(request.url);
 
-    if (!isUpgrade) {
-      if (url.pathname === `/sub/${nodeId}`) {
-        return buildEndpointManifest(url, env, nodeId);
+    // The relay path without its query part and trailing slash.
+    const base = trimSlash(workerPath(env).split('?')[0]);
+    const pathname = trimSlash(safeDecode(url.pathname));
+
+    if (!isUpgrade || pathname !== base) {
+      if (!isUpgrade && request.method === 'GET') {
+        if (url.pathname === `/sub/${nodeId}`) {
+          return buildEndpointManifest(url, env, nodeId);
+        }
+        if (pathname === `${base}/_test/${nodeId}`) {
+          return new Response('OK', {
+            headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' },
+          });
+        }
       }
-      return new Response('OK', {
-        status: 200,
-        headers: { 'Content-Type': 'text/plain' },
-      });
+      return serveMasquerade(request, url, env);
     }
 
     const egressPeers = collectEgressPeers(request.url, env && env.BACKUP_HOSTS);
@@ -86,14 +96,61 @@ export default {
   },
 };
 
+function workerPath(env) {
+  const raw = String((env && env.RELAY_PATH) || '').trim() || DEFAULT_PATH;
+  return raw.startsWith('/') ? raw : `/${raw}`;
+}
+
+function trimSlash(path) {
+  return path.replace(/\/+$/, '');
+}
+
+function safeDecode(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch (_) {
+    return text;
+  }
+}
+
+// Anything that is not the relay gets the same page of an ordinary website, fetched here.
+async function serveMasquerade(request, url, env) {
+  let target;
+  try {
+    target = new URL((env && env.MASQUERADE) || DEFAULT_MASQUERADE);
+  } catch (_) {
+    target = new URL(DEFAULT_MASQUERADE);
+  }
+  target.pathname = trimSlash(target.pathname) + url.pathname;
+  target.search = url.search;
+
+  // Only browsing headers are passed on: no cookies, credentials or client IP.
+  const headers = new Headers();
+  for (const name of ['accept', 'accept-language', 'user-agent']) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  try {
+    const res = await fetch(target, {
+      method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+      headers,
+      redirect: 'follow',
+    });
+    const out = new Response(res.body, res);
+    out.headers.delete('set-cookie');
+    return out;
+  } catch (_) {
+    return new Response('Bad Gateway', { status: 502 });
+  }
+}
+
 function buildEndpointManifest(url, env, nodeId) {
   const host = url.hostname;
   const q = url.searchParams;
   const sanitize = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
   const address = sanitize(q.get('address')) || host;
   const spoof = sanitize(q.get('spoof'));
-  const rawPath = String(q.get('path') || '').trim() || '/download';
-  const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+  const path = workerPath(env);
   const isLiteralIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
   const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
   const scheme = ['v', 'l', 'e', 's', 's'].join('');
