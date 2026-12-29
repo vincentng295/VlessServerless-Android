@@ -92,6 +92,8 @@ function buildEndpointManifest(url, env, nodeId) {
   const sanitize = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
   const address = sanitize(q.get('address')) || host;
   const spoof = sanitize(q.get('spoof'));
+  const rawPath = String(q.get('path') || '').trim() || '/download';
+  const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
   const isLiteralIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
   const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
   const scheme = ['v', 'l', 'e', 's', 's'].join('');
@@ -100,7 +102,7 @@ function buildEndpointManifest(url, env, nodeId) {
   const uri =
     `${scheme}://${nodeId}@${useSpoof && !isLiteralIp ? spoof : address}:443` +
     `?encryption=${encMode}&security=tls&sni=${encodeURIComponent(host)}` +
-    `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=%2F` +
+    `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=${encodeURIComponent(path)}` +
     (useSpoof
       ? `&spoof=${encodeURIComponent(spoof)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
       : '') +

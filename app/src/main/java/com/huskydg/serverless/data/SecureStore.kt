@@ -87,6 +87,11 @@ class SecureStore(context: Context) {
         get() = prefs.getString("hop1_address", null)
         set(v) = prefs.edit().putString("hop1_address", v).apply()
 
+    /** As typed; null or blank means the default path. */
+    var hop1Path: String?
+        get() = prefs.getString("hop1_path", null)
+        set(v) = prefs.edit().putString("hop1_path", v).apply()
+
     var spoofEnabled: Boolean
         get() = prefs.getBoolean("spoof_enabled", true)
         set(v) = prefs.edit().putBoolean("spoof_enabled", v).apply()

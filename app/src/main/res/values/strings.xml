@@ -66,4 +66,5 @@
     <string name="redeploy">Redeploy Worker</string>
     <string name="redeploy_warning">Disconnect first if you are connected through this Worker. Redeploying creates new encryption keys, so the old vless link stops working.</string>
     <string name="redeploy_done">Redeployed. Add the node to Magic V2Ray again, or copy the new link.</string>
+    <string name="path_help">WebSocket path. Empty = /download.</string>
 </resources>

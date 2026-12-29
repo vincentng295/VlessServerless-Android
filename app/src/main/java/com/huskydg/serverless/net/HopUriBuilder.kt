@@ -30,6 +30,18 @@ object HopUriBuilder {
         }
     }
 
+    const val DEFAULT_PATH = "/download"
+
+    /** Blank means [DEFAULT_PATH]; a missing leading slash is added. */
+    fun normalizePath(path: String): String {
+        val p = path.trim()
+        return when {
+            p.isEmpty() -> DEFAULT_PATH
+            p.startsWith("/") -> p
+            else -> "/$p"
+        }
+    }
+
     data class Hop1Settings(
         val address: String,
         val uuid: String,
@@ -40,7 +52,9 @@ object HopUriBuilder {
         val spoofMethod: String,
         /** The deployed Worker's domain; spoofing it with itself is pointless. */
         val workerDomain: String? = null,
-        val encryption: String = "none"
+        val encryption: String = "none",
+        /** WebSocket request path; the Worker accepts any path. */
+        val path: String = DEFAULT_PATH
     )
 
     /**
@@ -78,7 +92,7 @@ object HopUriBuilder {
             .append("&fp=chrome")
             .append("&type=ws")
             .append("&host=").append(URLEncoder.encode(worker, "UTF-8"))
-            .append("&path=%2F")
+            .append("&path=").append(URLEncoder.encode(normalizePath(settings.path), "UTF-8").replace("+", "%20"))
 
         if (spoof != null) {
             q.append("&spoof=").append(URLEncoder.encode(spoof, "UTF-8"))

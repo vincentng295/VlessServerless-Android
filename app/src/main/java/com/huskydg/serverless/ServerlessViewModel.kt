@@ -196,7 +196,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
             spoofDomain = store.spoofDomain.orEmpty(),
             spoofMethod = store.spoofMethod,
             workerDomain = store.workerDomain,
-            encryption = store.vlessEncryption ?: "none"
+            encryption = store.vlessEncryption ?: "none",
+            path = HopUriBuilder.normalizePath(store.hop1Path.orEmpty())
         )
     }
 
@@ -220,6 +221,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         val settings = hop1Settings() ?: return false
         val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
             .appendQueryParameter("address", settings.address)
+            .appendQueryParameter("path", settings.path)
         val spoof = HopUriBuilder.effectiveSpoof(settings)
         if (spoof != null) {
             sub.appendQueryParameter("spoof", spoof)

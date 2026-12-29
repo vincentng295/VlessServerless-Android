@@ -83,6 +83,7 @@ The template grants more than the app needs. For a narrower token, keep only **A
 | Setting | Meaning |
 |---|---|
 | Address | Domain or IP to connect to. Defaults to your Worker domain. |
+| Path | WebSocket request path. Default: `/download`. Changing it needs no redeploy. |
 | Spoof SNI | Domain used for SNI spoofing; also the connection target when Address is a domain. With a domain Address, empty means Address. With an IP Address, you must enter a domain, and the app still connects to the IP. Not used when the value equals the Worker domain. |
 | Spoof method | Passed to Magic V2Ray as `spoofMethod`. Default: `decoy222`. |
 

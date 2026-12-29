@@ -25,6 +25,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
     val cloudflareAccount by viewModel.cloudflareAccount.collectAsState()
 
     var address by remember { mutableStateOf(store.hop1Address ?: store.workerDomain ?: "") }
+    var path by remember { mutableStateOf(store.hop1Path ?: HopUriBuilder.DEFAULT_PATH) }
     var spoofEnabled by remember { mutableStateOf(store.spoofEnabled) }
     var spoofDomain by remember { mutableStateOf(store.spoofDomain ?: "") }
     var spoofMethod by remember { mutableStateOf(store.spoofMethod) }
@@ -69,6 +70,19 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 supportingText = {
                     Text(if (isIp) stringResource(R.string.detected_ip) else stringResource(R.string.detected_domain))
                 },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = path,
+                onValueChange = {
+                    path = it
+                    store.hop1Path = it
+                },
+                label = { Text("Path") },
+                placeholder = { Text(HopUriBuilder.DEFAULT_PATH) },
+                supportingText = { Text(stringResource(R.string.path_help)) },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
