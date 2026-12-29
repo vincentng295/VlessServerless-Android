@@ -37,7 +37,7 @@
     <string name="how_it_works">How it works</string>
     <string name="phone">Phone</string>
     <string name="phone_desc">Magic V2Ray runs the VPN</string>
-    <string name="worker_desc">VLESS WS TLS, free (100k requests/day)</string>
+    <string name="worker_desc">VLESS over TLS, free (100k requests/day)</string>
     <string name="limits">The Worker does not relay UDP (except DNS). Sites behind Cloudflare go through a third-party PROXYIP.</string>
     <string name="connect_cf">Connect Cloudflare</string>
     <string name="token_help">Create an API token in the Cloudflare dashboard with at least \"Account → Workers Scripts: Edit\", then paste it here. The token is stored only on this device (Keystore), and the app deploys the Worker straight to your account.</string>
@@ -63,4 +63,7 @@
     <string name="worker_not_ready">The Worker %1$s was uploaded but did not respond OK yet. Wait a few minutes, then deploy again.</string>
     <string name="worker_name_label">Worker name</string>
     <string name="worker_name_help">a-z, 0-9 and “-” (not first or last). An existing Worker with this name is overwritten.</string>
+    <string name="redeploy">Redeploy Worker</string>
+    <string name="redeploy_warning">Disconnect first if you are connected through this Worker. Redeploying creates new encryption keys, so the old vless link stops working.</string>
+    <string name="redeploy_done">Redeployed. Add the node to Magic V2Ray again, or copy the new link.</string>
 </resources>

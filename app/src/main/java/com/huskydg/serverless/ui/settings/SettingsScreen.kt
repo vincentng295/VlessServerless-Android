@@ -8,10 +8,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.huskydg.serverless.DeployState
 import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.HopUriBuilder
@@ -26,6 +28,11 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
     var spoofEnabled by remember { mutableStateOf(store.spoofEnabled) }
     var spoofDomain by remember { mutableStateOf(store.spoofDomain ?: "") }
     var spoofMethod by remember { mutableStateOf(store.spoofMethod) }
+
+    val deployState by viewModel.deployState.collectAsState()
+    val deploying = deployState is DeployState.Deploying || deployState is DeployState.Verifying
+    var confirmRedeploy by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { viewModel.clearDeployResult() } }
 
     val isIp = remember(address) { HopUriBuilder.isIpLiteral(address) }
 
@@ -127,6 +134,48 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
             Spacer(Modifier.height(20.dp))
+            // Always offered: it also updates the Worker script, rotates the keys and retries a failed deploy.
+            Button(
+                onClick = { confirmRedeploy = true },
+                enabled = !deploying && cloudflareAccount != null && store.cloudflareToken != null,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.redeploy)) }
+            when (val ds = deployState) {
+                is DeployState.Deploying, is DeployState.Verifying -> {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(if (ds is DeployState.Deploying) R.string.deploying else R.string.verifying_worker))
+                }
+                is DeployState.Done -> {
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.redeploy_done), color = MaterialTheme.colorScheme.primary)
+                }
+                is DeployState.Error -> {
+                    Spacer(Modifier.height(8.dp))
+                    Text(ds.message, color = MaterialTheme.colorScheme.error)
+                }
+                DeployState.Idle -> {}
+            }
+            if (confirmRedeploy) {
+                AlertDialog(
+                    onDismissRequest = { confirmRedeploy = false },
+                    title = { Text(stringResource(R.string.redeploy)) },
+                    text = { Text(stringResource(R.string.redeploy_warning)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmRedeploy = false
+                            viewModel.redeploy()
+                        }) { Text(stringResource(R.string.redeploy)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmRedeploy = false }) { Text(stringResource(R.string.close)) }
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.worker_info), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text("Domain: ${store.workerDomain ?: stringResource(R.string.not_deployed)}", style = MaterialTheme.typography.bodyMedium)
@@ -140,7 +189,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             if (cloudflareAccount != null) {
                 Text(cloudflareAccount!!.name, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = {
+                OutlinedButton(enabled = !deploying, onClick = {
                     viewModel.logoutCloudflare()
                     onLogout()
                 }) { Text(stringResource(R.string.log_out)) }

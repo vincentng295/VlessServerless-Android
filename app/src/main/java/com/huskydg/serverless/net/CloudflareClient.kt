@@ -162,7 +162,7 @@ class CloudflareClient(private val apiToken: String) {
      * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
      * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
      */
-    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys): String {
+    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys, onUploaded: () -> Unit = {}): String {
         verifyToken()
         var subdomain = getWorkersSubdomain(accountId)
         if (subdomain == null) {
@@ -172,6 +172,7 @@ class CloudflareClient(private val apiToken: String) {
             subdomain = prefix
         }
         deployWorker(accountId, scriptName, moduleJs, uuid, keys.decryption, keys.encryption)
+        onUploaded()
         enableWorkerDevRoute(accountId, scriptName)
         return "$scriptName.$subdomain.workers.dev"
     }

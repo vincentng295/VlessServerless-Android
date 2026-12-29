@@ -92,12 +92,19 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         apiToken: String,
         accountId: String,
         workerName: String,
-        subdomainPrefixIfNeeded: String?
+        subdomainPrefixIfNeeded: String?,
+        keepAddress: Boolean = false
     ) {
         _deployState.value = DeployState.Deploying
+        val previousDomain = store.workerDomain
+        val previousAddress = store.hop1Address
+        // An IP or domain the user typed, as opposed to the Worker domain filled in by a deploy.
+        val customAddress = previousAddress?.takeIf { keepAddress && it.isNotBlank() && it != previousDomain }
+        // Once the new script is uploaded, the previous keys no longer work.
+        var uploaded = false
         // No domain stored means no connect, import or link until the Worker has responded.
         store.workerDomain = null
-        store.hop1Address = null
+        store.hop1Address = customAddress
         viewModelScope.launch {
             try {
                 val domain = withContext(Dispatchers.IO) {
@@ -105,9 +112,11 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                     val uuid = store.hop1Uuid
                     val js = getApplication<Application>().assets.open("worker.js").bufferedReader().use { it.readText() }
                     val keys = VlessKeys.generate()
-                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys)
-                    // Only the public half is kept; the private key lives in the Worker secret.
-                    store.vlessEncryption = keys.encryption
+                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys) {
+                        uploaded = true
+                        // Only the public half is kept; the private key lives in the Worker secret.
+                        store.vlessEncryption = keys.encryption
+                    }
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
@@ -118,11 +127,29 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 store.cloudflareToken = apiToken
                 store.cloudflareAccountId = accountId
                 store.workerDomain = domain
-                store.hop1Address = domain
+                store.hop1Address = customAddress ?: domain
                 _deployState.value = DeployState.Done(domain)
             } catch (e: Exception) {
+                if (!uploaded) {
+                    store.workerDomain = previousDomain
+                    store.hop1Address = previousAddress
+                }
                 _deployState.value = DeployState.Error(e.message ?: e.toString())
             }
+        }
+    }
+
+    /** Uploads the current Worker again keeping its name, UUID and address. */
+    fun redeploy() {
+        val token = store.cloudflareToken ?: return
+        val accountId = store.cloudflareAccountId ?: return
+        deployHop1(token, accountId, store.workerName, null, keepAddress = true)
+    }
+
+    /** Drops a finished or failed deploy result; a running deploy is left alone. */
+    fun clearDeployResult() {
+        _deployState.update {
+            if (it is DeployState.Done || it is DeployState.Error) DeployState.Idle else it
         }
     }
 
@@ -160,7 +187,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun hop1Settings(): HopUriBuilder.Hop1Settings? {
         val address = (store.hop1Address ?: store.workerDomain)?.trim()
-        if (address.isNullOrEmpty()) return null
+        // A kept custom address alone is not enough: the Worker must have responded.
+        if (address.isNullOrEmpty() || store.workerDomain == null) return null
         return HopUriBuilder.Hop1Settings(
             address = address,
             uuid = store.hop1Uuid,
