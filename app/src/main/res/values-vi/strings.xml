@@ -62,6 +62,4 @@
     <string name="worker_not_ready">Đã tải Worker %1$s lên nhưng chưa phản hồi OK. Đợi vài phút rồi dựng lại.</string>
     <string name="worker_name_label">Tên Worker</string>
     <string name="worker_name_help">a-z, 0-9 và “-” (không ở đầu hoặc cuối). Worker trùng tên sẽ bị ghi đè.</string>
-    <string name="warming_up">Đang chạy thử Worker trước khi dùng… còn %1$d giây. Vui lòng giữ app mở.</string>
-    <string name="warmup_failed">Worker %1$s không qua được bài test “%2$s”. Hãy dựng lại.</string>
 </resources>

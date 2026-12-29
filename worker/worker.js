@@ -67,21 +67,6 @@ export default {
     const isWebSocket = !!upgradeHeader && upgradeHeader.toLowerCase() === 'websocket';
     const url = new URL(request.url);
 
-    // Warm-up tests are served even while VLESS is still locked.
-    const testPrefix = '/test/' + appKey + '/';
-    if (url.pathname.startsWith(testPrefix)) {
-      return handleTest(url.pathname.slice(testPrefix.length), request, isWebSocket);
-    }
-
-    // VLESS and the subscription stay locked until READY_AT (epoch ms, bound at deploy).
-    const waitMs = Number((env && env.READY_AT) || 0) - Date.now();
-    if (waitMs > 0 && (isWebSocket || url.pathname.startsWith('/sub/'))) {
-      return new Response('Warming up', {
-        status: 503,
-        headers: { 'Retry-After': String(Math.ceil(waitMs / 1000)) },
-      });
-    }
-
     if (!isWebSocket) {
       if (url.pathname === `/sub/${appKey}`) {
         const host = url.hostname;
@@ -128,41 +113,6 @@ export default {
     return new Response(null, { status: 101, webSocket: client });
   },
 };
-
-const MAX_TEST_BYTES = 256 * 1024;
-
-async function handleTest(name, request, isWebSocket) {
-  const noStore = { 'Cache-Control': 'no-store' };
-
-  if (name === 'ping') {
-    return Response.json({ ok: true, colo: (request.cf && request.cf.colo) || '' }, { headers: noStore });
-  }
-
-  if (name === 'echo' && request.method === 'POST') {
-    const body = await request.arrayBuffer();
-    if (body.byteLength > MAX_TEST_BYTES) return new Response('Too large', { status: 413 });
-    return new Response(body, { headers: noStore });
-  }
-
-  if (name === 'download') {
-    const asked = Number(new URL(request.url).searchParams.get('bytes')) || 0;
-    const out = new Uint8Array(Math.max(0, Math.min(asked, MAX_TEST_BYTES)));
-    for (let i = 0; i < out.length; i += 65536) {
-      crypto.getRandomValues(out.subarray(i, i + 65536));
-    }
-    return new Response(out, { headers: noStore });
-  }
-
-  if (name === 'ws' && isWebSocket) {
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
-    server.accept();
-    server.addEventListener('message', (event) => server.send(event.data));
-    return new Response(null, { status: 101, webSocket: client });
-  }
-
-  return new Response('Not found', { status: 404 });
-}
 
 function keyToBytes(keyText) {
   const hex = keyText.replace(/-/g, '').toLowerCase();

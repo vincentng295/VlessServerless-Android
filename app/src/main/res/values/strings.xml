@@ -63,6 +63,4 @@
     <string name="worker_not_ready">The Worker %1$s was uploaded but did not respond OK yet. Wait a few minutes, then deploy again.</string>
     <string name="worker_name_label">Worker name</string>
     <string name="worker_name_help">a-z, 0-9 and “-” (not first or last). An existing Worker with this name is overwritten.</string>
-    <string name="warming_up">Testing the Worker before use… %1$d s left. Keep the app open.</string>
-    <string name="warmup_failed">The Worker %1$s failed the “%2$s” test. Please deploy again.</string>
 </resources>
