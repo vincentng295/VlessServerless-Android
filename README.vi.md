@@ -91,7 +91,7 @@ SNI thật và `Host` của WebSocket luôn là domain Worker.
 ## Hạn chế
 
 - Worker chuyển tiếp TCP. UDP duy nhất được chuyển tiếp là DNS.
-- Để vào các trang nằm sau Cloudflare, mặc định Worker đi qua **PROXYIP của bên thứ ba**. Bên vận hành có thể thấy thông tin kết nối (và cả nội dung nếu lưu lượng không mã hóa). Đặt biến `PROXYIP` trên Worker để dùng máy chủ của riêng bạn.
+- Để vào các trang nằm sau Cloudflare, mặc định Worker đi qua **PROXYIP của bên thứ ba**. Bên vận hành có thể thấy thông tin kết nối (và cả nội dung nếu lưu lượng không mã hóa). Đặt biến `BACKUP_HOSTS` trên Worker để dùng máy chủ của riêng bạn.
 
 ## Quyền riêng tư và bảo mật
 

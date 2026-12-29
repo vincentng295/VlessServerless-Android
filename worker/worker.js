@@ -17,16 +17,16 @@
 import { connect } from 'cloudflare:sockets';
 import { parseDecryption, secureWebSocket } from './encryption.js';
 
-const DEFAULT_UUID = '00000000-0000-4000-8000-000000000000';
-const DEFAULT_PROXY_IPS = [
+const DEFAULT_APP_KEY = '00000000-0000-4000-8000-000000000000';
+const DEFAULT_BACKUP_HOSTS = [
   'ProxyIP.SG.CMLiussss.net:443',
   'ProxyIP.HK.CMLiussss.net:443',
 ];
 const MAX_RETRY_BYTES = 16 * 1024;
 const WS_OPEN = 1;
 const TEXT_DECODER = new TextDecoder();
-let cachedUuidStr = '';
-let cachedUuidBytes = null;
+let cachedKeyText = '';
+let cachedKeyBytes = null;
 
 // Pre-computed Cloudflare IPv4 CIDR ranges (network uint32, mask uint32)
 const CF_IPV4_CIDRS = [
@@ -56,19 +56,19 @@ const CF_HOSTNAMES = new Set([
 
 export default {
   async fetch(request, env) {
-    const rawUuid = String((env && env.UUID) || DEFAULT_UUID).trim();
-    if (rawUuid !== cachedUuidStr || !cachedUuidBytes) {
-      cachedUuidStr = rawUuid;
-      cachedUuidBytes = uuidToBytes(rawUuid);
+    const appKey = String((env && env.APP_KEY) || DEFAULT_APP_KEY).trim();
+    if (appKey !== cachedKeyText || !cachedKeyBytes) {
+      cachedKeyText = appKey;
+      cachedKeyBytes = keyToBytes(appKey);
     }
-    const expectedUuidBytes = cachedUuidBytes;
+    const expectedKeyBytes = cachedKeyBytes;
 
     const upgradeHeader = request.headers.get('Upgrade');
     const isWebSocket = !!upgradeHeader && upgradeHeader.toLowerCase() === 'websocket';
     const url = new URL(request.url);
 
     // Warm-up tests are served even while VLESS is still locked.
-    const testPrefix = '/test/' + rawUuid + '/';
+    const testPrefix = '/test/' + appKey + '/';
     if (url.pathname.startsWith(testPrefix)) {
       return handleTest(url.pathname.slice(testPrefix.length), request, isWebSocket);
     }
@@ -83,7 +83,7 @@ export default {
     }
 
     if (!isWebSocket) {
-      if (url.pathname === `/sub/${rawUuid}`) {
+      if (url.pathname === `/sub/${appKey}`) {
         const host = url.hostname;
         const q = url.searchParams;
         const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
@@ -91,15 +91,15 @@ export default {
         const spoof = clean(q.get('spoof'));
         const isIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
         const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
-        const vless =
-          `vless://${rawUuid}@${useSpoof && !isIp ? spoof : address}:443` +
-          `?encryption=${(env && env.ENCRYPTION) || 'none'}&security=tls&sni=${encodeURIComponent(host)}` +
+        const shareLink =
+          `vless://${appKey}@${useSpoof && !isIp ? spoof : address}:443` +
+          `?encryption=${(env && env.CLIENT_PARAM) || 'none'}&security=tls&sni=${encodeURIComponent(host)}` +
           `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=%2F` +
           (useSpoof
             ? `&spoof=${encodeURIComponent(spoof)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
             : '') +
           '#CF-Worker-1Hop';
-        return new Response(vless + '\n', {
+        return new Response(shareLink + '\n', {
           status: 200,
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
@@ -110,9 +110,9 @@ export default {
       return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
     }
 
-    const proxyIps = resolveProxyIpList(request.url, env && env.PROXYIP);
+    const backupHosts = resolveBackupHosts(request.url, env && env.BACKUP_HOSTS);
     // Fail closed: a bad DECRYPTION value throws instead of falling back to plaintext.
-    const dec = env && env.DECRYPTION && env.DECRYPTION !== 'none' ? parseDecryption(env.DECRYPTION) : null;
+    const dec = env && env.SERVER_SECRET && env.SERVER_SECRET !== 'none' ? parseDecryption(env.SERVER_SECRET) : null;
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -123,7 +123,7 @@ export default {
       ws = secureWebSocket(server, dec, base64ToBytes(earlyDataHeader));
       earlyDataHeader = '';
     }
-    handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader);
+    handleSession(ws, expectedKeyBytes, backupHosts, earlyDataHeader);
 
     return new Response(null, { status: 101, webSocket: client });
   },
@@ -164,8 +164,8 @@ async function handleTest(name, request, isWebSocket) {
   return new Response('Not found', { status: 404 });
 }
 
-function uuidToBytes(uuidStr) {
-  const hex = uuidStr.replace(/-/g, '').toLowerCase();
+function keyToBytes(keyText) {
+  const hex = keyText.replace(/-/g, '').toLowerCase();
   const out = new Uint8Array(16);
   if (hex.length !== 32) return out;
   for (let i = 0; i < 16; i++) {
@@ -192,7 +192,7 @@ function isCloudflareTarget(address) {
   return false;
 }
 
-function resolveProxyIpList(reqUrl, envProxyIp) {
+function resolveBackupHosts(reqUrl, configuredHosts) {
   const out = [];
   const push = (raw) => {
     String(raw || '')
@@ -205,13 +205,13 @@ function resolveProxyIpList(reqUrl, envProxyIp) {
   };
   try {
     const u = new URL(reqUrl);
-    const q = u.searchParams.get('proxyip');
+    const q = u.searchParams.get('via');
     if (q) push(q);
-    const m = u.pathname.match(/\/proxyip=([^/]+)/i);
+    const m = u.pathname.match(/\/via=([^/]+)/i);
     if (m && m[1]) push(decodeURIComponent(m[1]));
   } catch (_) {}
-  if (envProxyIp) push(envProxyIp);
-  DEFAULT_PROXY_IPS.forEach(push);
+  if (configuredHosts) push(configuredHosts);
+  DEFAULT_BACKUP_HOSTS.forEach(push);
   return out;
 }
 
@@ -290,11 +290,11 @@ function makeReadableWebSocketStream(ws, earlyDataHeader) {
   });
 }
 
-function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) {
+function handleSession(ws, expectedKeyBytes, backupHosts, earlyDataHeader) {
   const remote = { socket: null, writer: null };
   let mode = null; // 'tcp' | 'dns'
-  let vlessVersion = 0;
-  let sentVlessHeader = false;
+  let protocolVersion = 0;
+  let sentResponseHeader = false;
   let hasIncomingData = false;
   let fallbackIndex = 0;
   let retryChunks = [];
@@ -330,17 +330,17 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
   };
 
   const sendToWs = (data) => {
-    if (sentVlessHeader) {
+    if (sentResponseHeader) {
       ws.send(data);
       return;
     }
     if (closed || ws.readyState !== WS_OPEN) throw new Error('ws closed');
     const merged = new Uint8Array(2 + data.byteLength);
-    merged[0] = vlessVersion;
+    merged[0] = protocolVersion;
     merged[1] = 0;
     merged.set(data, 2);
     ws.send(merged);
-    sentVlessHeader = true;
+    sentResponseHeader = true;
   };
 
   const pipeRemoteToWs = async (socket, origHost, origPort) => {
@@ -361,11 +361,11 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
             }
           },
           close() {
-            if (!sawData && !closed && fallbackIndex < proxyIps.length) return;
+            if (!sawData && !closed && fallbackIndex < backupHosts.length) return;
             shutdown();
           },
           abort() {
-            if (!sawData && !closed && fallbackIndex < proxyIps.length) return;
+            if (!sawData && !closed && fallbackIndex < backupHosts.length) return;
             shutdown();
           },
         })
@@ -373,7 +373,7 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
     } catch (_) {
     }
 
-    if (!closed && !sawData && !hasIncomingData && fallbackIndex < proxyIps.length) {
+    if (!closed && !sawData && !hasIncomingData && fallbackIndex < backupHosts.length) {
       try { remote.writer?.releaseLock(); } catch (_) {}
       remote.writer = null;
       safeCloseSocket(socket);
@@ -390,8 +390,8 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
     let host = origHost;
     let port = origPort;
     if (useFallback) {
-      while (fallbackIndex < proxyIps.length) {
-        const parsed = parseHostPort(proxyIps[fallbackIndex++], origPort);
+      while (fallbackIndex < backupHosts.length) {
+        const parsed = parseHostPort(backupHosts[fallbackIndex++], origPort);
         if (parsed) {
           host = parsed.hostname;
           port = parsed.port;
@@ -429,7 +429,7 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
       remote.writer = null;
       safeCloseSocket(socket);
       remote.socket = null;
-      if (!hasIncomingData && fallbackIndex < proxyIps.length) {
+      if (!hasIncomingData && fallbackIndex < backupHosts.length) {
         await connectAndPipe(origHost, origPort, true);
         return;
       }
@@ -498,12 +498,12 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
             return;
           }
 
-          const parsed = parseVlessHeader(chunk, expectedUuidBytes);
+          const parsed = parseRequestHeader(chunk, expectedKeyBytes);
           if (!parsed) {
             shutdown();
             return;
           }
-          vlessVersion = parsed.version;
+          protocolVersion = parsed.version;
 
           if (parsed.cmd === 2) {
             if (parsed.port !== 53) {
@@ -517,8 +517,8 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
 
           mode = 'tcp';
           if (parsed.payload.byteLength > 0) trackRetry(parsed.payload);
-          const startWithProxy = isCloudflareTarget(parsed.address);
-          connectAndPipe(parsed.address, parsed.port, startWithProxy);
+          const startWithBackup = isCloudflareTarget(parsed.address);
+          connectAndPipe(parsed.address, parsed.port, startWithBackup);
         },
         close() {
           shutdown();
@@ -531,11 +531,11 @@ function handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader) 
     .catch(() => shutdown());
 }
 
-function parseVlessHeader(buf, expectedUuidBytes) {
+function parseRequestHeader(buf, expectedKeyBytes) {
   if (buf.byteLength < 22) return null;
   const version = buf[0];
   for (let i = 0; i < 16; i++) {
-    if (buf[1 + i] !== expectedUuidBytes[i]) return null;
+    if (buf[1 + i] !== expectedKeyBytes[i]) return null;
   }
 
   const addonsLen = buf[17];

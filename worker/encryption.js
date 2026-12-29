@@ -24,7 +24,7 @@ export function parseDecryption(str) {
   const key = b64(p[p.length - 1]);
   // One key only: relay chains and custom padding are not implemented.
   if (p.length !== 4 || p[0] !== 'mlkem768x25519plus' || xorMode < 0 || (key.length !== 32 && key.length !== 64)) {
-    throw new Error('unsupported DECRYPTION');
+    throw new Error('unsupported SERVER_SECRET');
   }
   return { xorMode, key };
 }

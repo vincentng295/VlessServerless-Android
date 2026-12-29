@@ -91,7 +91,7 @@ The real SNI and WebSocket `Host` are always your Worker domain.
 ## Limitations
 
 - The Worker relays TCP. The only UDP it relays is DNS.
-- To reach sites behind Cloudflare, the Worker goes through a **third-party PROXYIP** by default. Its operator can see connection metadata (and the content of unencrypted traffic). Set the `PROXYIP` variable on your Worker to use your own.
+- To reach sites behind Cloudflare, the Worker goes through a **third-party PROXYIP** by default. Its operator can see connection metadata (and the content of unencrypted traffic). Set the `BACKUP_HOSTS` variable on your Worker to use your own.
 
 ## Privacy and security
 

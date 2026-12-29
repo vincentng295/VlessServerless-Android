@@ -100,13 +100,13 @@ class CloudflareClient(private val apiToken: String) {
             .put(
                 "bindings",
                 JSONArray().put(
-                    JSONObject().put("type", "plain_text").put("name", "UUID").put("text", uuid)
+                    JSONObject().put("type", "plain_text").put("name", "APP_KEY").put("text", uuid)
                 ).put(
                     JSONObject().put("type", "plain_text").put("name", "READY_AT").put("text", readyAtMs.toString())
                 ).put(
-                    JSONObject().put("type", "secret_text").put("name", "DECRYPTION").put("text", decryption)
+                    JSONObject().put("type", "secret_text").put("name", "SERVER_SECRET").put("text", decryption)
                 ).put(
-                    JSONObject().put("type", "plain_text").put("name", "ENCRYPTION").put("text", encryption)
+                    JSONObject().put("type", "plain_text").put("name", "CLIENT_PARAM").put("text", encryption)
                 )
             )
             .put("compatibility_date", "2024-09-23")
