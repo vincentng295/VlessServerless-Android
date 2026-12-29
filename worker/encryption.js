@@ -75,12 +75,15 @@ function aead(context, key, aes) {
 export function openCipherChannel(ws, cfg, early) {
   const on = { message: [], close: [], error: [] };
   const emit = (type, ev) => on[type].forEach((f) => f(ev));
-  let buf = new Uint8Array(0), eof = false, wake = null;
+  // Received bytes stay as separate chunks, so a backlog is never re-copied on each message.
+  let chunks = [], size = 0, eof = false, wake = null;
   let out = null, outMask = null, queued = [];
 
   const push = (d) => {
-    if (buf.length + d.length > 4 << 20) return ws.close(1009);
-    buf = buf.length ? cat(buf, d) : d;
+    // A WebSocket cannot be paused, so this has to absorb a whole upload burst.
+    if (size + d.length > 32 << 20) return ws.close(1009);
+    chunks.push(d);
+    size += d.length;
     wake?.();
   };
   const end = () => { eof = true; wake?.(); };
@@ -90,12 +93,19 @@ export function openCipherChannel(ws, cfg, early) {
   if (early?.length) push(early);
 
   const read = async (n) => {
-    while (buf.length < n) {
+    while (size < n) {
       if (eof) throw new Error('eof');
       await new Promise((r) => (wake = r));
     }
-    const head = buf.slice(0, n);
-    buf = buf.subarray(n);
+    const head = new Uint8Array(n);
+    for (let filled = 0; filled < n;) {
+      const take = Math.min(n - filled, chunks[0].length);
+      head.set(chunks[0].subarray(0, take), filled);
+      filled += take;
+      if (take === chunks[0].length) chunks.shift();
+      else chunks[0] = chunks[0].subarray(take);
+    }
+    size -= n;
     return head;
   };
 

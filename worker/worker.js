@@ -373,16 +373,10 @@ function runRelayLoop(ws, expectedKey, peers, earlyProtocol) {
       tcp = connect({ hostname: targetHost, port: targetPort });
       const writer = tcp.writable.getWriter();
 
-      if (replayQueue.length > 0) {
-        const count = replayQueue.length;
-        for (let i = 0; i < count; i++) {
-          await writer.write(replayQueue[i]);
-        }
-        for (let i = count; i < replayQueue.length; i++) {
-          await writer.write(replayQueue[i]);
-        }
-      }
-
+      // Queue the buffered bytes and publish the writer without awaiting in between. Writes keep
+      // their call order, and chunks arriving while the socket opens go straight to the writer
+      // instead of overflowing the retry buffer and being dropped.
+      const pending = replayQueue.map((chunk) => writer.write(chunk));
       if (finished) {
         try { writer.releaseLock(); } catch (_) {}
         closeTcpQuietly(tcp);
@@ -390,6 +384,7 @@ function runRelayLoop(ws, expectedKey, peers, earlyProtocol) {
       }
       upstream.tcp = tcp;
       upstream.writer = writer;
+      await Promise.all(pending);
     } catch (_) {
       try { upstream.writer?.releaseLock(); } catch (_) {}
       upstream.writer = null;
