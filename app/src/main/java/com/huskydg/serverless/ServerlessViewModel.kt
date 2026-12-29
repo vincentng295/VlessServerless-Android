@@ -9,6 +9,7 @@ import com.huskydg.serverless.data.SecureStore
 import com.huskydg.serverless.net.CloudflareClient
 import com.huskydg.serverless.net.HopUriBuilder
 import com.huskydg.serverless.net.MagicV2Ray
+import com.huskydg.serverless.net.VlessKeys
 import com.huskydg.serverless.net.WarmupRunner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,7 +105,11 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 val domain = withContext(Dispatchers.IO) {
                     val client = CloudflareClient(apiToken)
                     val uuid = store.hop1Uuid
-                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded)
+                    val js = getApplication<Application>().assets.open("worker.js").bufferedReader().use { it.readText() }
+                    val keys = VlessKeys.generate()
+                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys)
+                    // Only the public half is kept; the private key lives in the Worker secret.
+                    store.vlessEncryption = keys.encryption
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
@@ -171,7 +176,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
             spoofEnabled = store.spoofEnabled,
             spoofDomain = store.spoofDomain.orEmpty(),
             spoofMethod = store.spoofMethod,
-            workerDomain = store.workerDomain
+            workerDomain = store.workerDomain,
+            encryption = store.vlessEncryption ?: "none"
         )
     }
 

@@ -94,7 +94,7 @@ class CloudflareClient(private val apiToken: String) {
      * PUT /accounts/{id}/workers/scripts/{name} — uploads the Hop-1 worker module and binds the
      * UUID as a plain_text var in the same call (multipart: metadata + script content).
      */
-    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, readyAtMs: Long) {
+    fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, readyAtMs: Long, decryption: String, encryption: String) {
         val metadata = JSONObject()
             .put("main_module", "worker.js")
             .put(
@@ -103,9 +103,14 @@ class CloudflareClient(private val apiToken: String) {
                     JSONObject().put("type", "plain_text").put("name", "UUID").put("text", uuid)
                 ).put(
                     JSONObject().put("type", "plain_text").put("name", "READY_AT").put("text", readyAtMs.toString())
+                ).put(
+                    JSONObject().put("type", "secret_text").put("name", "DECRYPTION").put("text", decryption)
+                ).put(
+                    JSONObject().put("type", "plain_text").put("name", "ENCRYPTION").put("text", encryption)
                 )
             )
             .put("compatibility_date", "2024-09-23")
+            .put("compatibility_flags", JSONArray().put("nodejs_compat"))
 
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("metadata", null, metadata.toString().toRequestBody("application/json".toMediaType()))
@@ -161,7 +166,7 @@ class CloudflareClient(private val apiToken: String) {
      * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
      * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
      */
-    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?): String {
+    fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys): String {
         val serverNow = verifyToken()
         var subdomain = getWorkersSubdomain(accountId)
         if (subdomain == null) {
@@ -170,7 +175,7 @@ class CloudflareClient(private val apiToken: String) {
             setWorkersSubdomain(accountId, prefix)
             subdomain = prefix
         }
-        deployWorker(accountId, scriptName, Hop1WorkerSource.JS, uuid, serverNow + WarmupRunner.DURATION_MS)
+        deployWorker(accountId, scriptName, moduleJs, uuid, serverNow + WarmupRunner.DURATION_MS, keys.decryption, keys.encryption)
         enableWorkerDevRoute(accountId, scriptName)
         return "$scriptName.$subdomain.workers.dev"
     }

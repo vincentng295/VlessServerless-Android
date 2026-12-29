@@ -70,6 +70,11 @@ class SecureStore(context: Context) {
         }
         set(v) = prefs.edit().putString("hop1_uuid", v).apply()
 
+    /** Client-side VLESS Encryption string; null for Workers deployed without it. */
+    var vlessEncryption: String?
+        get() = prefs.getString("vless_encryption", null)
+        set(v) = prefs.edit().putString("vless_encryption", v).apply()
+
     // ---- Hop1 spoof settings ----
     var hop1Address: String?
         get() = prefs.getString("hop1_address", null)

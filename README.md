@@ -10,6 +10,12 @@ The app only handles setup and control. It runs no VPN of its own; the tunnel ru
 Phone (Magic V2Ray) ── VLESS + WebSocket + TLS ──> your Cloudflare Worker ──> Internet
 ```
 
+## VLESS Encryption
+
+Each deploy creates an X25519 key pair on the phone. The Worker stores the private key as a secret and rejects plaintext VLESS. It hides VLESS content from anything that terminates TLS in front of the Worker, **not from Cloudflare itself**, which runs the code and holds the key. Redeploy to enable it. The client needs VLESS Encryption support (Xray-core).
+
+Worker sources are in `worker/`. The Gradle build bundles them into `app/src/main/assets/worker.js` itself (needs Node 20+ on the machine running Gradle): local names are shortened and comments are stripped, but nothing is minified onto one line or otherwise rewritten, since that kind of blob is itself a pattern Cloudflare's abuse scanning for proxy Workers appears to key on. Nothing built from these sources is ever committed, so a checkout has no deployable Worker code sitting in it.
+
 ## Features
 
 - Deploys the Worker from your phone using a Cloudflare API token.
@@ -95,7 +101,7 @@ The real SNI and WebSocket `Host` are always your Worker domain.
 
 ## Building
 
-You need JDK 17 and the Android SDK (compile SDK 37).
+You need JDK 17, Node 20+, and the Android SDK (compile SDK 37).
 
 ```bash
 ./build.sh
@@ -110,7 +116,7 @@ In GitHub Actions, put the file's content in the `MV2R_KEYSTORE_ENV` secret. Pus
 | Path (under `app/src/main/java/com/huskydg/serverless/`) | Contents |
 |---|---|
 | `net/CloudflareClient.kt` | Cloudflare API and Worker deployment |
-| `net/Hop1WorkerSource.kt` | Worker script |
+| `net/VlessKeys.kt` | VLESS Encryption key pair |
 | `net/HopUriBuilder.kt` | `vless://` link builder |
 | `net/MagicV2Ray.kt` | Magic V2Ray Control API client |
 | `data/SecureStore.kt` | Encrypted storage |

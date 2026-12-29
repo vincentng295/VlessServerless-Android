@@ -45,6 +45,33 @@ android {
     }
 }
 
+// The Worker is obfuscated and bundled from worker/*.js on every build (never committed; see
+// worker/.gitignore and app/src/main/assets/.gitignore), so the source tree is readable but
+// nothing anyone can run or deploy from it exists until an actual build or release happens.
+val workerDir = rootProject.file("worker")
+val workerAsset = file("src/main/assets/worker.js")
+val npmExe = if (org.gradle.internal.os.OperatingSystem.current().isWindows) "npm.cmd" else "npm"
+
+val npmInstallWorker = tasks.register<Exec>("npmInstallWorker") {
+    inputs.file(workerDir.resolve("package.json"))
+    inputs.file(workerDir.resolve("package-lock.json"))
+    outputs.dir(workerDir.resolve("node_modules"))
+    workingDir = workerDir
+    commandLine(npmExe, "ci")
+}
+
+val bundleWorkerJs = tasks.register<Exec>("bundleWorkerJs") {
+    dependsOn(npmInstallWorker)
+    inputs.file(workerDir.resolve("worker.js"))
+    inputs.file(workerDir.resolve("encryption.js"))
+    outputs.file(workerAsset)
+    workingDir = workerDir
+    commandLine(npmExe, "run", "build")
+    doFirst { workerAsset.parentFile.mkdirs() }
+}
+
+tasks.named("preBuild") { dependsOn(bundleWorkerJs) }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
@@ -67,6 +94,7 @@ dependencies {
 
     // Encrypted local storage (Cloudflare token, UUID)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.google.crypto.tink:tink-android:1.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

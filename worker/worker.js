@@ -1,15 +1,3 @@
-package com.huskydg.serverless.net
-
-/**
- * Source of the Hop-1 Cloudflare Worker relay, deployed verbatim into the user's own account
- * by [CloudflareClient.deployHop1]. Based on `cloudflare-worker-hop1.js`, plus warm-up test routes
- * (/test/<UUID>/...) and a READY_AT lock on VLESS and /sub
- * (VLESS-over-WebSocket relay, Cloudflare/DoH pre-detection, GET /sub/<UUID> subscription link).
- * The UUID is bound at deploy time as a Worker plain_text variable (`env.UUID`), never hard-coded
- * here.
- */
-object Hop1WorkerSource {
-    const val JS: String = """
 /**
  * Optimized VLESS-over-WebSocket relay for Cloudflare Workers (1-Hop or Hop 1).
  *
@@ -27,6 +15,7 @@ object Hop1WorkerSource {
  *   - UDP port 53 (DNS) relayed via Cloudflare DoH (https://1.1.1.1/dns-query).
  */
 import { connect } from 'cloudflare:sockets';
+import { parseDecryption, secureWebSocket } from './encryption.js';
 
 const DEFAULT_UUID = '00000000-0000-4000-8000-000000000000';
 const DEFAULT_PROXY_IPS = [
@@ -94,7 +83,7 @@ export default {
     }
 
     if (!isWebSocket) {
-      if (url.pathname === `/sub/${'$'}{rawUuid}`) {
+      if (url.pathname === `/sub/${rawUuid}`) {
         const host = url.hostname;
         const q = url.searchParams;
         const clean = (v) => String(v || '').replace(/[^A-Za-z0-9.:\-\[\]]/g, '');
@@ -103,11 +92,11 @@ export default {
         const isIp = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
         const useSpoof = spoof !== '' && spoof.toLowerCase() !== host.toLowerCase();
         const vless =
-          `vless://${'$'}{rawUuid}@${'$'}{useSpoof && !isIp ? spoof : address}:443` +
-          `?encryption=none&security=tls&sni=${'$'}{encodeURIComponent(host)}` +
-          `&fp=chrome&type=ws&host=${'$'}{encodeURIComponent(host)}&path=%2F` +
+          `vless://${rawUuid}@${useSpoof && !isIp ? spoof : address}:443` +
+          `?encryption=${(env && env.ENCRYPTION) || 'none'}&security=tls&sni=${encodeURIComponent(host)}` +
+          `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=%2F` +
           (useSpoof
-            ? `&spoof=${'$'}{encodeURIComponent(spoof)}&spoofMethod=${'$'}{encodeURIComponent(q.get('method') || 'decoy222')}`
+            ? `&spoof=${encodeURIComponent(spoof)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
             : '') +
           '#CF-Worker-1Hop';
         return new Response(vless + '\n', {
@@ -122,12 +111,19 @@ export default {
     }
 
     const proxyIps = resolveProxyIpList(request.url, env && env.PROXYIP);
+    // Fail closed: a bad DECRYPTION value throws instead of falling back to plaintext.
+    const dec = env && env.DECRYPTION && env.DECRYPTION !== 'none' ? parseDecryption(env.DECRYPTION) : null;
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
 
-    const earlyDataHeader = request.headers.get('sec-websocket-protocol') || '';
-    handleVlessWebSocket(server, expectedUuidBytes, proxyIps, earlyDataHeader);
+    let earlyDataHeader = request.headers.get('sec-websocket-protocol') || '';
+    let ws = server;
+    if (dec) {
+      ws = secureWebSocket(server, dec, base64ToBytes(earlyDataHeader));
+      earlyDataHeader = '';
+    }
+    handleVlessWebSocket(ws, expectedUuidBytes, proxyIps, earlyDataHeader);
 
     return new Response(null, { status: 101, webSocket: client });
   },
@@ -556,7 +552,7 @@ function parseVlessHeader(buf, expectedUuidBytes) {
   let address = '';
   if (addrType === 1) {
     if (off + 4 > buf.byteLength) return null;
-    address = `${'$'}{buf[off]}.${'$'}{buf[off + 1]}.${'$'}{buf[off + 2]}.${'$'}{buf[off + 3]}`;
+    address = `${buf[off]}.${buf[off + 1]}.${buf[off + 2]}.${buf[off + 3]}`;
     off += 4;
   } else if (addrType === 2) {
     const len = buf[off++];
@@ -578,5 +574,3 @@ function parseVlessHeader(buf, expectedUuidBytes) {
   return { version, cmd, address, port, payload: buf.subarray(off) };
 }
 
-"""
-}

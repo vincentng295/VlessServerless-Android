@@ -10,6 +10,12 @@
 Điện thoại (Magic V2Ray) ── VLESS + WebSocket + TLS ──> Cloudflare Worker của bạn ──> Internet
 ```
 
+## VLESS Encryption
+
+Mỗi lần triển khai, app tạo một cặp khoá X25519 trên máy. Worker giữ khoá riêng dưới dạng secret và từ chối VLESS không mã hoá. Lớp này che nội dung VLESS trước thiết bị giải mã TLS đứng trước Worker, **không che được trước Cloudflare**, vì Cloudflare chạy mã và giữ khoá. Cần triển khai lại để bật. Client phải hỗ trợ VLESS Encryption (Xray-core).
+
+Mã nguồn Worker nằm trong `worker/`. Bản build Gradle tự đóng gói nó thành `app/src/main/assets/worker.js` (cần Node 20+ trên máy chạy Gradle): tên biến cục bộ được rút gọn và comment bị xoá, nhưng không dồn về một dòng hay viết lại cấu trúc, vì kiểu khối mã bị "làm rối" như vậy có vẻ chính là dấu hiệu mà hệ thống quét lạm dụng của Cloudflare dành cho Worker proxy dựa vào. Không có bản dựng nào từ các nguồn này được commit, nên một bản checkout không hề chứa sẵn mã Worker có thể triển khai.
+
 ## Tính năng
 
 - Triển khai Worker ngay trên điện thoại bằng Cloudflare API token.
@@ -95,7 +101,7 @@ SNI thật và `Host` của WebSocket luôn là domain Worker.
 
 ## Build
 
-Cần JDK 17 và Android SDK (compile SDK 37).
+Cần JDK 17, Node 20+ và Android SDK (compile SDK 37).
 
 ```bash
 ./build.sh
@@ -110,7 +116,7 @@ Trên GitHub Actions, đặt nội dung file vào secret `MV2R_KEYSTORE_ENV`. Kh
 | Đường dẫn (trong `app/src/main/java/com/huskydg/serverless/`) | Nội dung |
 |---|---|
 | `net/CloudflareClient.kt` | Cloudflare API và triển khai Worker |
-| `net/Hop1WorkerSource.kt` | Script Worker |
+| `net/VlessKeys.kt` | Cặp khoá VLESS Encryption |
 | `net/HopUriBuilder.kt` | Tạo link `vless://` |
 | `net/MagicV2Ray.kt` | Client cho Control API của Magic V2Ray |
 | `data/SecureStore.kt` | Lưu trữ mã hóa |

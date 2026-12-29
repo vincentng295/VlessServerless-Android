@@ -39,7 +39,8 @@ object HopUriBuilder {
         val spoofDomain: String,
         val spoofMethod: String,
         /** The deployed Worker's domain; spoofing it with itself is pointless. */
-        val workerDomain: String? = null
+        val workerDomain: String? = null,
+        val encryption: String = "none"
     )
 
     /**
@@ -71,7 +72,7 @@ object HopUriBuilder {
         val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
 
         val q = StringBuilder()
-            .append("encryption=none")
+            .append("encryption=").append(settings.encryption)
             .append("&security=tls")
             .append("&sni=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&fp=chrome")

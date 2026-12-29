@@ -21,6 +21,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Builds and obfuscates the Worker from worker/*.js; see app/build.gradle.kts.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
       - name: Check Android SDK
         run: |
           [ -d "${ANDROID_HOME:-}/platforms" ] || { echo "::error::Android SDK not found on runner"; exit 1; }
