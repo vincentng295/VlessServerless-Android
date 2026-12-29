@@ -64,6 +64,7 @@ val bundleWorkerJs = tasks.register<Exec>("bundleWorkerJs") {
     dependsOn(npmInstallWorker)
     inputs.file(workerDir.resolve("worker.js"))
     inputs.file(workerDir.resolve("encryption.js"))
+    inputs.file(workerDir.resolve("xhttp.js"))
     outputs.file(workerAsset)
     workingDir = workerDir
     commandLine(npmExe, "run", "build")

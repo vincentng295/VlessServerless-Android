@@ -66,7 +66,9 @@
     <string name="redeploy">Redeploy Worker</string>
     <string name="redeploy_warning">Disconnect first if you are connected through this Worker. Redeploying creates new encryption keys, so the old vless link stops working.</string>
     <string name="redeploy_done">Redeployed. Add the node to Magic V2Ray again, or copy the new link.</string>
-    <string name="path_help">WebSocket path. Empty = /download. Redeploy to apply.</string>
+    <string name="path_help">Request path. Empty = /download. Redeploy to apply.</string>
     <string name="masquerade_label">Fallback website</string>
     <string name="masquerade_help">Shown for a wrong path or UUID. Redeploy to apply.</string>
+    <string name="transport_title">Transport</string>
+    <string name="transport_help">XHTTP (packet-up) needs a Worker deployed by this version: redeploy once. Then add the node or copy the link again.</string>
 </resources>

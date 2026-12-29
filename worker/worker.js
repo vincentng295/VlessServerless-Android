@@ -1,5 +1,6 @@
 import { connect } from 'cloudflare:sockets';
 import { openCipherChannel, parseChannelConfig } from './encryption.js';
+import { openPacketChannel } from './xhttp.js';
 
 const DEFAULT_ID = '00000000-0000-4000-8000-000000000000';
 const DEFAULT_UPSTREAM_NODES = [
@@ -56,6 +57,13 @@ export default {
     const baseRoute = stripTrailingSlash(readRoute(env).split('?')[0]);
     const currentRoute = stripTrailingSlash(tryDecode(url.pathname));
 
+    // XHTTP packet-up: GET <route>/<session> downloads, POST <route>/<session>/<seq> uploads.
+    const packet = !isWs && parsePacketRoute(request.method, currentRoute, baseRoute);
+    if (packet) {
+      const stub = env.SESSIONS.get(env.SESSIONS.idFromName(packet.session));
+      return stub.fetch(request);
+    }
+
     if (!isWs || currentRoute !== baseRoute) {
       if (!isWs && request.method === 'GET') {
         if (url.pathname === `/sub/${rawId}`) {
@@ -70,26 +78,66 @@ export default {
       return forwardStaticSite(request, url, env);
     }
 
-    const upstreamNodes = gatherUpstreamNodes(request.url, env && env.BACKUP_HOSTS);
-    const cipherCfg =
-      env && env.SERVER_SECRET && env.SERVER_SECRET !== 'none'
-        ? parseChannelConfig(env.SERVER_SECRET)
-        : null;
-
     const [clientEnd, endpoint] = Object.values(new WebSocketPair());
     endpoint.accept();
-    let earlyHeader = request.headers.get('sec-websocket-protocol') || '';
-
-    let activeEnd = endpoint;
-    if (cipherCfg) {
-      activeEnd = openCipherChannel(endpoint, cipherCfg, decodeB64Url(earlyHeader));
-      earlyHeader = '';
-    }
-
-    startBridge(activeEnd, cachedIdBytes, upstreamNodes, earlyHeader);
+    relay(endpoint, request, env, cachedIdBytes, request.headers.get('sec-websocket-protocol') || '');
     return new Response(null, { status: 101, webSocket: clientEnd });
   },
 };
+
+// One XHTTP session: the TCP socket lives here, so every request of the session must reach it.
+export class Session {
+  constructor(state, env) {
+    this.env = env;
+    this.channel = null;
+  }
+
+  async fetch(request) {
+    const env = this.env;
+    const baseRoute = stripTrailingSlash(readRoute(env).split('?')[0]);
+    const path = stripTrailingSlash(tryDecode(new URL(request.url).pathname));
+    const packet = parsePacketRoute(request.method, path, baseRoute);
+    if (!packet) return new Response(null, { status: 404 });
+
+    if (!this.channel || this.channel.readyState !== STATE_OPEN) {
+      // A late upload must not reopen a finished session.
+      if (this.channel) return new Response(null, { status: 410 });
+      this.channel = openPacketChannel();
+      const rawId = String(env.APP_KEY || DEFAULT_ID).trim();
+      relay(this.channel, request, env, parseUuidBytes(rawId), '');
+    }
+
+    if (packet.seq === null) return this.channel.attach();
+    const data = new Uint8Array(await request.arrayBuffer());
+    const accepted = await this.channel.push(packet.seq, data);
+    return new Response(null, { status: accepted ? 200 : 410 });
+  }
+}
+
+function parsePacketRoute(method, path, baseRoute) {
+  if (!path.startsWith(`${baseRoute}/`)) return null;
+  const parts = path.slice(baseRoute.length + 1).split('/');
+  // Xray session IDs are UUIDs by default.
+  if (!/^[0-9a-fA-F-]{32,36}$/.test(parts[0])) return null;
+  if (method === 'GET' && parts.length === 1) return { session: parts[0], seq: null };
+  if (method === 'POST' && parts.length === 2 && /^\d{1,15}$/.test(parts[1])) {
+    return { session: parts[0], seq: Number(parts[1]) };
+  }
+  return null;
+}
+
+function relay(endpoint, request, env, key, earlyHeader) {
+  const nodes = gatherUpstreamNodes(request.url, env && env.BACKUP_HOSTS);
+  const cipherCfg =
+    env && env.SERVER_SECRET && env.SERVER_SECRET !== 'none'
+      ? parseChannelConfig(env.SERVER_SECRET)
+      : null;
+  if (cipherCfg) {
+    endpoint = openCipherChannel(endpoint, cipherCfg, decodeB64Url(earlyHeader));
+    earlyHeader = '';
+  }
+  startBridge(endpoint, key, nodes, earlyHeader);
+}
 
 function readRoute(env) {
   const raw = String((env && env.RELAY_PATH) || '').trim() || FALLBACK_PATH;
@@ -146,6 +194,7 @@ function formatManifest(url, env, rawId) {
   const addr = clean(q.get('address')) || host;
   const alt = clean(q.get('spoof'));
   const route = readRoute(env);
+  const xhttp = q.get('type') === 'xhttp';
   const isIp = addr.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(addr);
   const useAlt = alt !== '' && alt.toLowerCase() !== host.toLowerCase();
   const proto = [118, 108, 101, 115, 115].map((c) => String.fromCharCode(c)).join('');
@@ -154,7 +203,8 @@ function formatManifest(url, env, rawId) {
   const link =
     `${proto}://${rawId}@${useAlt && !isIp ? alt : addr}:443` +
     `?encryption=${encParam}&security=tls&sni=${encodeURIComponent(host)}` +
-    `&fp=chrome&type=ws&host=${encodeURIComponent(host)}&path=${encodeURIComponent(route)}` +
+    `&fp=chrome&${xhttp ? 'type=xhttp&mode=packet-up&alpn=h2' : 'type=ws'}` +
+    `&host=${encodeURIComponent(host)}&path=${encodeURIComponent(route)}` +
     (useAlt
       ? `&spoof=${encodeURIComponent(alt)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
       : '') +
@@ -274,12 +324,16 @@ function quietCloseTcp(tcp) {
 
 function makeInboundStream(sock, earlyHeader) {
   let stopped = false;
+  let resume = null;
   return new ReadableStream({
     start(ctrl) {
       sock.addEventListener('message', (ev) => {
         if (stopped) return;
         const payload = ev.data;
         ctrl.enqueue(payload instanceof Uint8Array ? payload : new Uint8Array(payload));
+        if (sock.pausable && ctrl.desiredSize <= 0) {
+          return new Promise((r) => (resume = r));
+        }
       });
       sock.addEventListener('close', () => {
         if (stopped) return;
@@ -301,8 +355,12 @@ function makeInboundStream(sock, earlyHeader) {
         ctrl.enqueue(seed);
       }
     },
+    pull() {
+      resume?.();
+    },
     cancel() {
       stopped = true;
+      resume?.();
       quietCloseSocket(sock);
     },
   });
@@ -318,6 +376,7 @@ function startBridge(sock, expectedKey, nodes, earlyHeader) {
   let backlog = [];
   let backlogBytes = 0;
   let dnsTail = null;
+  let header = null;
   let done = false;
 
   const clearBacklog = () => {
@@ -521,7 +580,19 @@ function startBridge(sock, expectedKey, nodes, earlyHeader) {
             return;
           }
 
+          // A stream transport may split the request header over several chunks.
+          if (header) {
+            const joined = new Uint8Array(header.byteLength + chunk.byteLength);
+            joined.set(header, 0);
+            joined.set(chunk, header.byteLength);
+            chunk = joined;
+          }
           const meta = readFrameMeta(chunk, expectedKey);
+          if (meta === undefined) {
+            header = chunk;
+            return;
+          }
+          header = null;
           if (!meta) {
             shutdown();
             return;
@@ -553,16 +624,17 @@ function startBridge(sock, expectedKey, nodes, earlyHeader) {
     .catch(() => shutdown());
 }
 
+// Returns undefined while the header is incomplete and null when it is not acceptable.
 function readFrameMeta(buf, expectedKey) {
-  if (buf.byteLength < 22) return null;
   const version = buf[0];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 16 && 1 + i < buf.byteLength; i++) {
     if (buf[1 + i] !== expectedKey[i]) return null;
   }
 
+  if (buf.byteLength < 18) return undefined;
   const extLen = buf[17];
   let pos = 18 + extLen;
-  if (pos + 4 > buf.byteLength) return null;
+  if (pos + 4 > buf.byteLength) return undefined;
 
   const op = buf[pos++];
   if (op !== 1 && op !== 2) return null;
@@ -573,16 +645,17 @@ function readFrameMeta(buf, expectedKey) {
   const addrKind = buf[pos++];
   let host = '';
   if (addrKind === 1) {
-    if (pos + 4 > buf.byteLength) return null;
+    if (pos + 4 > buf.byteLength) return undefined;
     host = `${buf[pos]}.${buf[pos + 1]}.${buf[pos + 2]}.${buf[pos + 3]}`;
     pos += 4;
   } else if (addrKind === 2) {
+    if (pos >= buf.byteLength) return undefined;
     const len = buf[pos++];
-    if (pos + len > buf.byteLength) return null;
+    if (pos + len > buf.byteLength) return undefined;
     host = DECODER.decode(buf.subarray(pos, pos + len));
     pos += len;
   } else if (addrKind === 3) {
-    if (pos + 16 > buf.byteLength) return null;
+    if (pos + 16 > buf.byteLength) return undefined;
     const segs = new Array(8);
     for (let i = 0; i < 8; i++) {
       segs[i] = ((buf[pos + i * 2] << 8) | buf[pos + i * 2 + 1]).toString(16);

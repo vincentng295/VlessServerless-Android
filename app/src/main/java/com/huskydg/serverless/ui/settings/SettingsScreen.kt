@@ -27,6 +27,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
     var address by remember { mutableStateOf(store.hop1Address ?: store.workerDomain ?: "") }
     var path by remember { mutableStateOf(store.hop1Path ?: HopUriBuilder.DEFAULT_PATH) }
     var masquerade by remember { mutableStateOf(store.masqueradeUrl ?: HopUriBuilder.DEFAULT_MASQUERADE) }
+    var transport by remember { mutableStateOf(store.transport) }
     var spoofEnabled by remember { mutableStateOf(store.spoofEnabled) }
     var spoofDomain by remember { mutableStateOf(store.spoofDomain ?: "") }
     var spoofMethod by remember { mutableStateOf(store.spoofMethod) }
@@ -99,6 +100,29 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(Modifier.height(20.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(20.dp))
+
+            Text(stringResource(R.string.transport_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    HopUriBuilder.TRANSPORT_WS to "WebSocket",
+                    HopUriBuilder.TRANSPORT_XHTTP to "XHTTP"
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = transport == value,
+                        onClick = {
+                            transport = value
+                            store.transport = value
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Text(stringResource(R.string.transport_help), style = MaterialTheme.typography.bodySmall)
 
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()

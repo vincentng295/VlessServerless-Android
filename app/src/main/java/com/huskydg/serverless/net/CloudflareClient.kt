@@ -93,6 +93,19 @@ class CloudflareClient(private val apiToken: String) {
      * UUID as a plain_text var in the same call (multipart: metadata + script content).
      */
     fun deployWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, decryption: String, encryption: String, path: String, masquerade: String) {
+        // The Durable Object migration may only be sent once per script, so a redeploy goes without it.
+        try {
+            uploadWorker(accountId, scriptName, moduleJs, uuid, decryption, encryption, path, masquerade, migrate = true)
+        } catch (first: CloudflareException) {
+            try {
+                uploadWorker(accountId, scriptName, moduleJs, uuid, decryption, encryption, path, masquerade, migrate = false)
+            } catch (_: CloudflareException) {
+                throw first
+            }
+        }
+    }
+
+    private fun uploadWorker(accountId: String, scriptName: String, moduleJs: String, uuid: String, decryption: String, encryption: String, path: String, masquerade: String, migrate: Boolean) {
         val metadata = JSONObject()
             .put("main_module", "worker.js")
             .put(
@@ -107,10 +120,16 @@ class CloudflareClient(private val apiToken: String) {
                     JSONObject().put("type", "plain_text").put("name", "RELAY_PATH").put("text", path)
                 ).put(
                     JSONObject().put("type", "plain_text").put("name", "MASQUERADE").put("text", masquerade)
+                ).put(
+                    JSONObject().put("type", "durable_object_namespace").put("name", "SESSIONS").put("class_name", "Session")
                 )
             )
             .put("compatibility_date", "2024-09-23")
             .put("compatibility_flags", JSONArray().put("nodejs_compat"))
+        if (migrate) {
+            // SQLite-backed classes are the kind available on the free plan.
+            metadata.put("migrations", JSONObject().put("new_tag", "v1").put("new_sqlite_classes", JSONArray().put("Session")))
+        }
 
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("metadata", null, metadata.toString().toRequestBody("application/json".toMediaType()))

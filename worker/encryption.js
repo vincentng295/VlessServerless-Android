@@ -96,7 +96,7 @@ export function openCipherChannel(socket, cfg, initialData) {
   const dispatch = (type, ev) => Promise.all(listeners[type].map((f) => f(ev)));
   // Received bytes stay as separate chunks, so a backlog is never re-copied on each message.
   let queue = [], bufferedBytes = 0, ended = false, waitRead = null;
-  let outboundCodec = null, outboundMask = null, pendingWrites = [];
+  let outboundCodec = null, outboundMask = null, pendingWrites = [], drained = null;
 
   const enqueue = (chunk) => {
     // A WebSocket cannot be paused, so this has to absorb a whole upload burst.
@@ -104,6 +104,7 @@ export function openCipherChannel(socket, cfg, initialData) {
     queue.push(chunk);
     bufferedBytes += chunk.length;
     waitRead?.();
+    if (socket.pausable && bufferedBytes > 1 << 20) return new Promise((r) => (drained = r));
   };
   const finish = () => {
     ended = true;
@@ -128,6 +129,7 @@ export function openCipherChannel(socket, cfg, initialData) {
       else queue[0] = queue[0].subarray(take);
     }
     bufferedBytes -= count;
+    if (bufferedBytes <= 1 << 20) drained?.();
     return out;
   };
 
@@ -221,6 +223,9 @@ export function openCipherChannel(socket, cfg, initialData) {
   return {
     get readyState() {
       return socket.readyState;
+    },
+    get pausable() {
+      return socket.pausable;
     },
     addEventListener: (type, f) => listeners[type].push(f),
     send: writeFrame,

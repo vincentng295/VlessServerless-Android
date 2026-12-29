@@ -65,7 +65,9 @@
     <string name="redeploy">Deploy lại Worker</string>
     <string name="redeploy_warning">Nếu đang kết nối qua Worker này, hãy ngắt trước. Deploy lại sẽ tạo khóa mã hóa mới nên link vless cũ không dùng được nữa.</string>
     <string name="redeploy_done">Đã deploy lại. Hãy thêm lại node vào Magic V2Ray hoặc sao chép link mới.</string>
-    <string name="path_help">Path của WebSocket. Để trống = /download. Redeploy để áp dụng.</string>
+    <string name="path_help">Path của request. Để trống = /download. Redeploy để áp dụng.</string>
     <string name="masquerade_label">Trang web dự phòng</string>
     <string name="masquerade_help">Hiển thị khi sai path hoặc UUID. Redeploy để áp dụng.</string>
+    <string name="transport_title">Kiểu truyền</string>
+    <string name="transport_help">XHTTP (packet-up) cần Worker được deploy bằng bản này: hãy redeploy một lần. Sau đó thêm lại node hoặc copy lại link.</string>
 </resources>

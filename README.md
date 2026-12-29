@@ -7,7 +7,7 @@ An Android app that deploys a VLESS relay to **your own** Cloudflare Worker and 
 The app only handles setup and control. It runs no VPN of its own; the tunnel runs inside Magic V2Ray.
 
 ```
-Phone (Magic V2Ray) ── VLESS + WebSocket + TLS ──> your Cloudflare Worker ──> Internet
+Phone (Magic V2Ray) ── VLESS + WebSocket/XHTTP + TLS ──> your Cloudflare Worker ──> Internet
 ```
 
 ## VLESS Encryption
@@ -83,12 +83,13 @@ The template grants more than the app needs. For a narrower token, keep only **A
 | Setting | Meaning |
 |---|---|
 | Address | Domain or IP to connect to. Defaults to your Worker domain. |
-| Path | WebSocket request path. Default: `/download`. Redeploy after changing it. |
+| Path | Request path. Default: `/download`. Redeploy after changing it. |
+| Transport | `WebSocket` (default) or `XHTTP` (`packet-up` mode, HTTP/2). The Worker accepts both; redeploy once if it was deployed by an older version. |
 | Fallback website | Fetched and returned for a wrong path or UUID. Default: `https://www.wikipedia.org/`. Redeploy after changing it. |
 | Spoof SNI | Domain used for SNI spoofing; also the connection target when Address is a domain. With a domain Address, empty means Address. With an IP Address, you must enter a domain, and the app still connects to the IP. Not used when the value equals the Worker domain. |
 | Spoof method | Passed to Magic V2Ray as `spoofMethod`. Default: `decoy222`. |
 
-The real SNI and WebSocket `Host` are always your Worker domain.
+The real SNI and HTTP `Host` are always your Worker domain.
 
 ## Limitations
 

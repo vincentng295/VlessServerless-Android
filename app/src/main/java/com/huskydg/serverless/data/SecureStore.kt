@@ -102,6 +102,11 @@ class SecureStore(context: Context) {
         get() = prefs.getString("masquerade_url", null)
         set(v) = prefs.edit().putString("masquerade_url", v).apply()
 
+    /** "ws" or "xhttp"; only changes the client link. */
+    var transport: String
+        get() = prefs.getString("transport", null) ?: "ws"
+        set(v) = prefs.edit().putString("transport", v).apply()
+
     var spoofEnabled: Boolean
         get() = prefs.getBoolean("spoof_enabled", true)
         set(v) = prefs.edit().putBoolean("spoof_enabled", v).apply()

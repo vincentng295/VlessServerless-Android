@@ -5,7 +5,7 @@ import java.net.URLEncoder
 import java.util.regex.Pattern
 
 /**
- * Builds the Worker's VLESS URI. `sni` and the WebSocket `host` are always the Worker domain.
+ * Builds the Worker's VLESS URI. `sni` and the HTTP `host` are always the Worker domain.
  * The dial target (before the `:443`) is the Address. When spoofing with a domain Address it is the
  * Spoof SNI domain instead.
  */
@@ -54,6 +54,9 @@ object HopUriBuilder {
         }
     }
 
+    const val TRANSPORT_WS = "ws"
+    const val TRANSPORT_XHTTP = "xhttp"
+
     data class Hop1Settings(
         val address: String,
         val uuid: String,
@@ -65,8 +68,10 @@ object HopUriBuilder {
         /** The deployed Worker's domain; spoofing it with itself is pointless. */
         val workerDomain: String? = null,
         val encryption: String = "none",
-        /** WebSocket request path; must match the deployed Worker. */
-        val path: String = DEFAULT_PATH
+        /** Request path; must match the deployed Worker. */
+        val path: String = DEFAULT_PATH,
+        /** [TRANSPORT_WS] or [TRANSPORT_XHTTP]; the Worker accepts both. */
+        val transport: String = TRANSPORT_WS
     )
 
     /**
@@ -102,7 +107,8 @@ object HopUriBuilder {
             .append("&security=tls")
             .append("&sni=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&fp=chrome")
-            .append("&type=ws")
+            // XHTTP packet-up: one long GET down, numbered POSTs up.
+            .append(if (settings.transport == TRANSPORT_XHTTP) "&type=xhttp&mode=packet-up&alpn=h2" else "&type=ws")
             .append("&host=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&path=").append(URLEncoder.encode(normalizePath(settings.path), "UTF-8").replace("+", "%20"))
 

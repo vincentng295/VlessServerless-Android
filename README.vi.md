@@ -7,7 +7,7 @@
 Ứng dụng chỉ lo phần cài đặt và điều khiển. Nó không tự chạy VPN; đường hầm nằm trong Magic V2Ray.
 
 ```
-Điện thoại (Magic V2Ray) ── VLESS + WebSocket + TLS ──> Cloudflare Worker của bạn ──> Internet
+Điện thoại (Magic V2Ray) ── VLESS + WebSocket/XHTTP + TLS ──> Cloudflare Worker của bạn ──> Internet
 ```
 
 ## VLESS Encryption
@@ -83,12 +83,13 @@ Mẫu này cấp nhiều quyền hơn mức app cần. Muốn token hẹp hơn, 
 | Mục | Ý nghĩa |
 |---|---|
 | Address | Domain hoặc IP để kết nối tới. Mặc định là domain Worker của bạn. |
-| Path | Path của request WebSocket. Mặc định: `/download`. Đổi path cần redeploy. |
+| Path | Path của request. Mặc định: `/download`. Đổi path cần redeploy. |
+| Kiểu truyền | `WebSocket` (mặc định) hoặc `XHTTP` (mode `packet-up`, HTTP/2). Worker nhận cả hai; cần redeploy một lần nếu Worker được deploy từ bản cũ. |
 | Trang web dự phòng | Được Worker tải và trả về khi sai path hoặc UUID. Mặc định: `https://www.wikipedia.org/`. Đổi cần redeploy. |
 | Spoof SNI | Domain dùng để giả SNI; cũng là đích kết nối khi Address là domain. Khi Address là domain, để trống nghĩa là dùng Address. Khi Address là IP, bắt buộc nhập domain, và ứng dụng vẫn kết nối tới IP. Không áp dụng khi giá trị trùng domain Worker. |
 | Spoof method | Được truyền cho Magic V2Ray qua `spoofMethod`. Mặc định: `decoy222`. |
 
-SNI thật và `Host` của WebSocket luôn là domain Worker.
+SNI thật và `Host` luôn là domain Worker.
 
 ## Hạn chế
 
