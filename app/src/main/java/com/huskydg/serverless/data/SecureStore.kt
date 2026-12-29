@@ -53,7 +53,14 @@ class SecureStore(context: Context) {
     }
 
     var workerName: String
-        get() = prefs.getString("worker_name", null) ?: "vless-serverless-hop1"
+        get() {
+            val existing = prefs.getString("worker_name", null)
+            if (existing != null) return existing
+            // A deploy overwrites a Worker of the same name, so the default gets a random suffix.
+            val fresh = "web-app-" + UUID.randomUUID().toString().take(6)
+            workerName = fresh
+            return fresh
+        }
         set(v) = prefs.edit().putString("worker_name", v).apply()
 
     var workerDomain: String?

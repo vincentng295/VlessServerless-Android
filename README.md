@@ -38,7 +38,7 @@ Worker sources are in `worker/`. The Gradle build bundles them into `app/src/mai
 4. If the account has no `workers.dev` subdomain, enter a prefix.
 5. Tap **Deploy Worker and continue**, then tap the power button.
 
-You can choose the Worker name before deploying (default: `vless-serverless-hop1`). An existing Worker with that name is overwritten. A new name creates a new Worker; delete the old one in the Cloudflare dashboard if you no longer need it. To redeploy after an update, log out of Cloudflare and go through setup again.
+You can choose the Worker name before deploying (default: `web-app-` plus 6 random characters). An existing Worker with that name is overwritten. A new name creates a new Worker; delete the old one in the Cloudflare dashboard if you no longer need it. To redeploy after an update, tap "Redeploy Worker" in Settings.
 
 ## Getting an API token
 

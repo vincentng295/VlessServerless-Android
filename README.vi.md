@@ -38,7 +38,7 @@ Mã nguồn Worker nằm trong `worker/`. Bản build Gradle tự đóng gói n�
 4. Nếu tài khoản chưa có subdomain `workers.dev`, hãy nhập một tiền tố.
 5. Bấm **Dựng Worker & tiếp tục**, sau đó bấm nút nguồn để kết nối.
 
-Bạn có thể đặt tên Worker trước khi dựng (mặc định: `vless-serverless-hop1`). Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Đổi tên sẽ tạo Worker mới; hãy xóa Worker cũ trên Cloudflare nếu không dùng nữa. Để triển khai lại sau khi cập nhật, hãy đăng xuất Cloudflare rồi thiết lập lại.
+Bạn có thể đặt tên Worker trước khi dựng (mặc định: `web-app-` kèm 6 ký tự ngẫu nhiên). Nếu đã có Worker trùng tên, nó sẽ bị ghi đè. Đổi tên sẽ tạo Worker mới; hãy xóa Worker cũ trên Cloudflare nếu không dùng nữa. Để triển khai lại sau khi cập nhật, hãy bấm "Deploy lại Worker" trong Cài đặt.
 
 ## Lấy API token
 
