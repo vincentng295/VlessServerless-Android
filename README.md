@@ -90,7 +90,10 @@ The real SNI and WebSocket `Host` are always your Worker domain.
 
 ## Limitations
 
-- The Worker relays TCP. The only UDP it relays is DNS.
+- The Worker relays TCP. The only UDP it relays is DNS. This is a Cloudflare Workers platform limit, not something this app can work around: Workers have no API to open an outbound UDP socket to an arbitrary address (only inbound UDP, via Spectrum, reached public beta in December 2026 — that helps a Worker *receive* UDP, not send it out on your behalf). A relay to a full VLESS/Xray-core server (which does support UDP) is the only real fix today, and isn't what this app does.
+- In practice this means:
+  - **Works fine:** regular browsing, most TCP-based apps and games (e.g. Minecraft: Java Edition), DNS.
+  - **Does not work:** anything that requires UDP with no TCP fallback — competitive/real-time games (CS2, Valorant, Fortnite), Minecraft: Bedrock Edition, Roblox, and voice chat (Discord voice, in-game VoIP, WebRTC).
 - To reach sites behind Cloudflare, the Worker goes through a **third-party PROXYIP** by default. Its operator can see connection metadata (and the content of unencrypted traffic). Set the `BACKUP_HOSTS` variable on your Worker to use your own.
 
 ## Privacy and security

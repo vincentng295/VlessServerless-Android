@@ -90,7 +90,10 @@ SNI thật và `Host` của WebSocket luôn là domain Worker.
 
 ## Hạn chế
 
-- Worker chuyển tiếp TCP. UDP duy nhất được chuyển tiếp là DNS.
+- Worker chuyển tiếp TCP. UDP duy nhất được chuyển tiếp là DNS. Đây là giới hạn của nền tảng Cloudflare Workers, không phải thứ app này có thể khắc phục: Workers chưa có API để tự mở socket UDP ra một địa chỉ bất kỳ (chỉ mới có UDP chiều vào qua Spectrum, vào public beta tháng 12/2026 — giúp Worker *nhận* UDP, không giúp nó *gửi* UDP thay bạn). Cách khắc phục thật sự hiện nay là relay tới 1 server VLESS/Xray-core đầy đủ (có hỗ trợ UDP), điều mà app này không làm.
+- Trên thực tế, điều này có nghĩa:
+  - **Chạy tốt:** duyệt web bình thường, phần lớn app/game dùng TCP (ví dụ Minecraft: Java Edition), DNS.
+  - **Không chạy được:** bất cứ thứ gì bắt buộc dùng UDP mà không có phương án dự phòng TCP — game cạnh tranh/thời gian thực (CS2, Valorant, Fortnite), Minecraft: Bedrock Edition, Roblox, và thoại trong game (Discord voice, VoIP trong game, WebRTC).
 - Để vào các trang nằm sau Cloudflare, mặc định Worker đi qua **PROXYIP của bên thứ ba**. Bên vận hành có thể thấy thông tin kết nối (và cả nội dung nếu lưu lượng không mã hóa). Đặt biến `BACKUP_HOSTS` trên Worker để dùng máy chủ của riêng bạn.
 
 ## Quyền riêng tư và bảo mật
