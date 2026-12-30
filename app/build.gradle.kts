@@ -11,8 +11,8 @@ android {
         applicationId = "com.huskydg.serverless"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "v3.1"
+        versionCode = 8
+        versionName = "v3.2"
     }
 
     buildFeatures {
