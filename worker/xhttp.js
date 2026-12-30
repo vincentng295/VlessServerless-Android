@@ -8,6 +8,29 @@ const MAX_PENDING = 30;
 // How long a session may wait for its download request.
 const ATTACH_TIMEOUT_MS = 30_000;
 
+// Sent to clients as the link's "extra"; keep in step with XHTTP_EXTRA in HopUriBuilder.kt.
+export const XHTTP_EXTRA = {
+  xPaddingObfsMode: true,
+  xPaddingMethod: 'tokenish',
+  xPaddingPlacement: 'cookie',
+  xPaddingKey: '_cid',
+  xPaddingBytes: '100-600',
+};
+
+const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+// The response side of the padding, as an Xray server sends it. "tokenish" sizes are counted after
+// HPACK Huffman coding, which shrinks base62 text to about 0.8 bytes per character.
+export function withPadding(response) {
+  const [min, max] = XHTTP_EXTRA.xPaddingBytes.split('-').map(Number);
+  const length = Math.round((min + Math.random() * (max - min)) / 0.8);
+  const random = crypto.getRandomValues(new Uint8Array(length));
+  const value = Array.from(random, (b) => BASE62[b % 62]).join('');
+  const out = new Response(response.body, response);
+  out.headers.append('Set-Cookie', `${XHTTP_EXTRA.xPaddingKey}=${value}; Path=/`);
+  return out;
+}
+
 export function openPacketChannel() {
   const pipe =
     typeof IdentityTransformStream === 'function' ? new IdentityTransformStream() : new TransformStream();

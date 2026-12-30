@@ -1,6 +1,6 @@
 import { connect } from 'cloudflare:sockets';
 import { openCipherChannel, parseChannelConfig } from './encryption.js';
-import { openPacketChannel } from './xhttp.js';
+import { openPacketChannel, withPadding, XHTTP_EXTRA } from './xhttp.js';
 
 const DEFAULT_ID = '00000000-0000-4000-8000-000000000000';
 const DEFAULT_UPSTREAM_NODES = [
@@ -107,10 +107,10 @@ export class Session {
       relay(this.channel, request, env, parseUuidBytes(rawId), '');
     }
 
-    if (packet.seq === null) return this.channel.attach();
+    if (packet.seq === null) return withPadding(this.channel.attach());
     const data = new Uint8Array(await request.arrayBuffer());
     const accepted = await this.channel.push(packet.seq, data);
-    return new Response(null, { status: accepted ? 200 : 410 });
+    return withPadding(new Response(null, { status: accepted ? 200 : 410 }));
   }
 }
 
@@ -203,7 +203,7 @@ function formatManifest(url, env, rawId) {
   const link =
     `${proto}://${rawId}@${useAlt && !isIp ? alt : addr}:443` +
     `?encryption=${encParam}&security=tls&sni=${encodeURIComponent(host)}` +
-    `&fp=chrome&${xhttp ? 'type=xhttp&mode=packet-up&alpn=h2' : 'type=ws'}` +
+    `&fp=chrome&${xhttp ? `type=xhttp&mode=packet-up&alpn=h2&extra=${encodeURIComponent(JSON.stringify(XHTTP_EXTRA))}` : 'type=ws'}` +
     `&host=${encodeURIComponent(host)}&path=${encodeURIComponent(route)}` +
     (useAlt
       ? `&spoof=${encodeURIComponent(alt)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`

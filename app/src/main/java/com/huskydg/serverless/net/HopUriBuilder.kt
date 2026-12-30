@@ -57,6 +57,10 @@ object HopUriBuilder {
     const val TRANSPORT_WS = "ws"
     const val TRANSPORT_XHTTP = "xhttp"
 
+    /** XHTTP padding obfuscation; keep in step with XHTTP_EXTRA in worker/xhttp.js. */
+    private const val XHTTP_EXTRA =
+        """{"xPaddingObfsMode":true,"xPaddingMethod":"tokenish","xPaddingPlacement":"cookie","xPaddingKey":"_cid","xPaddingBytes":"100-600"}"""
+
     data class Hop1Settings(
         val address: String,
         val uuid: String,
@@ -111,6 +115,10 @@ object HopUriBuilder {
             .append(if (settings.transport == TRANSPORT_XHTTP) "&type=xhttp&mode=packet-up&alpn=h2" else "&type=ws")
             .append("&host=").append(URLEncoder.encode(worker, "UTF-8"))
             .append("&path=").append(URLEncoder.encode(normalizePath(settings.path), "UTF-8").replace("+", "%20"))
+
+        if (settings.transport == TRANSPORT_XHTTP) {
+            q.append("&extra=").append(URLEncoder.encode(XHTTP_EXTRA, "UTF-8"))
+        }
 
         if (spoof != null) {
             q.append("&spoof=").append(URLEncoder.encode(spoof, "UTF-8"))

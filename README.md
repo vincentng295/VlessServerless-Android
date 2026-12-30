@@ -84,7 +84,7 @@ The template grants more than the app needs. For a narrower token, keep only **A
 |---|---|
 | Address | Domain or IP to connect to. Defaults to your Worker domain. |
 | Path | Request path. Default: `/download`. Redeploy after changing it. |
-| Transport | `WebSocket` (default) or `XHTTP` (`packet-up` mode, HTTP/2). The Worker accepts both; redeploy once if it was deployed by an older version. |
+| Transport | `WebSocket` (default) or `XHTTP` (`packet-up` mode, HTTP/2, padding obfuscated in the `_cid` cookie). The Worker accepts both; redeploy once if it was deployed by an older version. |
 | Fallback website | Fetched and returned for a wrong path or UUID. Default: `https://www.wikipedia.org/`. Redeploy after changing it. |
 | Spoof SNI | Domain used for SNI spoofing; also the connection target when Address is a domain. With a domain Address, empty means Address. With an IP Address, you must enter a domain, and the app still connects to the IP. Not used when the value equals the Worker domain. |
 | Spoof method | Passed to Magic V2Ray as `spoofMethod`. Default: `decoy222`. |
