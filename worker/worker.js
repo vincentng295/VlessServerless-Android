@@ -220,7 +220,8 @@ function formatManifest(url, env, rawId) {
   ];
   if (xhttpFirst) links.reverse();
 
-  return new Response(links.join('\n') + '\n', {
+  // Base64 of the link list, the usual subscription format. Every link is ASCII.
+  return new Response(btoa(links.join('\n') + '\n'), {
     status: 200,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
