@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 sealed interface DeployState {
     data object Idle : DeployState
@@ -93,7 +94,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         accountId: String,
         workerName: String,
         subdomainPrefixIfNeeded: String?,
-        keepAddress: Boolean = false
+        keepAddress: Boolean = false,
+        newUuid: Boolean = false
     ) {
         _deployState.value = DeployState.Deploying
         val previousDomain = store.workerDomain
@@ -109,7 +111,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val domain = withContext(Dispatchers.IO) {
                     val client = CloudflareClient(apiToken)
-                    val uuid = store.hop1Uuid
+                    val uuid = if (newUuid) UUID.randomUUID().toString() else store.hop1Uuid
                     val js = getApplication<Application>().assets.open("worker.js").bufferedReader().use { it.readText() }
                     val keys = VlessKeys.generate()
                     val path = HopUriBuilder.normalizePath(store.hop1Path.orEmpty())
@@ -119,6 +121,8 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                         // Only the public half is kept; the private key lives in the Worker secret.
                         store.vlessEncryption = keys.encryption
                         store.workerPath = path
+                        // Saved only now: until the upload, the old Worker still expects the old UUID.
+                        store.hop1Uuid = uuid
                     }
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed, path, uuid)) {
@@ -142,11 +146,11 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Uploads the current Worker again keeping its name, UUID and address. */
-    fun redeploy() {
+    /** Uploads the current Worker again keeping its name and address, and its UUID unless [newUuid]. */
+    fun redeploy(newUuid: Boolean) {
         val token = store.cloudflareToken ?: return
         val accountId = store.cloudflareAccountId ?: return
-        deployHop1(token, accountId, store.workerName, null, keepAddress = true)
+        deployHop1(token, accountId, store.workerName, null, keepAddress = true, newUuid = newUuid)
     }
 
     /** Drops a finished or failed deploy result; a running deploy is left alone. */
@@ -225,6 +229,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         val settings = hop1Settings() ?: return false
         val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
             .appendQueryParameter("address", settings.address)
+            // The subscription lists both transports; this one comes first.
             .appendQueryParameter("type", settings.transport)
         val spoof = HopUriBuilder.effectiveSpoof(settings)
         if (spoof != null) {

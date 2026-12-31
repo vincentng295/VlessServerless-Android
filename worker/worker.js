@@ -194,23 +194,33 @@ function formatManifest(url, env, rawId) {
   const addr = clean(q.get('address')) || host;
   const alt = clean(q.get('spoof'));
   const route = readRoute(env);
-  const xhttp = q.get('type') === 'xhttp';
+  const xhttpFirst = q.get('type') === 'xhttp';
   const isIp = addr.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(addr);
   const useAlt = alt !== '' && alt.toLowerCase() !== host.toLowerCase();
   const proto = [118, 108, 101, 115, 115].map((c) => String.fromCharCode(c)).join('');
   const encParam = (env && env.CLIENT_PARAM) || 'none';
 
-  const link =
+  // Hybrid subscription: one node per transport, the requested one first.
+  const node = (transport, name) =>
     `${proto}://${rawId}@${useAlt && !isIp ? alt : addr}:443` +
     `?encryption=${encParam}&security=tls&sni=${encodeURIComponent(host)}` +
-    `&fp=chrome&${xhttp ? `type=xhttp&mode=packet-up&alpn=h2&extra=${encodeURIComponent(JSON.stringify(XHTTP_EXTRA))}` : 'type=ws'}` +
+    `&fp=chrome&${transport}` +
     `&host=${encodeURIComponent(host)}&path=${encodeURIComponent(route)}` +
     (useAlt
       ? `&spoof=${encodeURIComponent(alt)}&spoofMethod=${encodeURIComponent(q.get('method') || 'decoy222')}`
       : '') +
-    '#Edge-Node-1H';
+    `#${name}`;
 
-  return new Response(link + '\n', {
+  const links = [
+    node('type=ws', 'Edge-WS'),
+    node(
+      `type=xhttp&mode=packet-up&alpn=h2&extra=${encodeURIComponent(JSON.stringify(XHTTP_EXTRA))}`,
+      'Edge-XHTTP'
+    ),
+  ];
+  if (xhttpFirst) links.reverse();
+
+  return new Response(links.join('\n') + '\n', {
     status: 200,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',

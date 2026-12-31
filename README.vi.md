@@ -18,6 +18,7 @@ Mã nguồn Worker nằm trong `worker/`. Bản build Gradle tự đóng gói n�
 
 ## Tính năng
 
+- Link sub có cả node WebSocket và XHTTP. Deploy lại giữ nguyên UUID, trừ khi bạn chọn tạo mới.
 - Triển khai Worker ngay trên điện thoại bằng Cloudflare API token.
 - Kết nối và ngắt kết nối bằng một chạm, hiển thị trạng thái trực tiếp.
 - Thêm node vào Magic V2Ray hoặc sao chép link `vless://`.

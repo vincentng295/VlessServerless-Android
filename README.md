@@ -18,6 +18,7 @@ Worker sources are in `worker/`. The Gradle build bundles them into `app/src/mai
 
 ## Features
 
+- The subscription link lists both a WebSocket and an XHTTP node. Redeploying keeps the UUID unless you choose a new one.
 - Deploys the Worker from your phone using a Cloudflare API token.
 - One-tap connect and disconnect, with live connection state.
 - Adds the node to Magic V2Ray, or copies the `vless://` link.

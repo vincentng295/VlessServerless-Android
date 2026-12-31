@@ -71,4 +71,6 @@
     <string name="masquerade_help">Shown for a wrong path or UUID. Redeploy to apply.</string>
     <string name="transport_title">Transport</string>
     <string name="transport_help">XHTTP (packet-up) needs a Worker deployed by this version: redeploy once. Then add the node or copy the link again.</string>
+    <string name="new_uuid">Generate a new UUID</string>
+    <string name="new_uuid_help">Off keeps the current UUID.</string>
 </resources>

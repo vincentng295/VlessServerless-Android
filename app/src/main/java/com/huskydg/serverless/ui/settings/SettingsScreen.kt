@@ -17,6 +17,7 @@ import com.huskydg.serverless.DeployState
 import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.HopUriBuilder
+import com.huskydg.serverless.ui.NewUuidOption
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,6 +36,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
     val deployState by viewModel.deployState.collectAsState()
     val deploying = deployState is DeployState.Deploying || deployState is DeployState.Verifying
     var confirmRedeploy by rememberSaveable { mutableStateOf(false) }
+    var newUuid by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { viewModel.clearDeployResult() } }
 
     val isIp = remember(address) { HopUriBuilder.isIpLiteral(address) }
@@ -188,7 +190,10 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             Spacer(Modifier.height(20.dp))
             // Always offered: it also updates the Worker script, rotates the keys and retries a failed deploy.
             Button(
-                onClick = { confirmRedeploy = true },
+                onClick = {
+                    newUuid = false
+                    confirmRedeploy = true
+                },
                 enabled = !deploying && cloudflareAccount != null && store.cloudflareToken != null,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.redeploy)) }
@@ -212,11 +217,17 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 AlertDialog(
                     onDismissRequest = { confirmRedeploy = false },
                     title = { Text(stringResource(R.string.redeploy)) },
-                    text = { Text(stringResource(R.string.redeploy_warning)) },
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.redeploy_warning))
+                            Spacer(Modifier.height(8.dp))
+                            NewUuidOption(checked = newUuid, enabled = true, onCheckedChange = { newUuid = it })
+                        }
+                    },
                     confirmButton = {
                         TextButton(onClick = {
                             confirmRedeploy = false
-                            viewModel.redeploy()
+                            viewModel.redeploy(newUuid)
                         }) { Text(stringResource(R.string.redeploy)) }
                     },
                     dismissButton = {

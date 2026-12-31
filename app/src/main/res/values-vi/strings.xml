@@ -70,4 +70,6 @@
     <string name="masquerade_help">Hiển thị khi sai path hoặc UUID. Redeploy để áp dụng.</string>
     <string name="transport_title">Kiểu truyền</string>
     <string name="transport_help">XHTTP (packet-up) cần Worker được deploy bằng bản này: hãy redeploy một lần. Sau đó thêm lại node hoặc copy lại link.</string>
+    <string name="new_uuid">Tạo UUID mới ngẫu nhiên</string>
+    <string name="new_uuid_help">Bỏ chọn để giữ UUID hiện tại.</string>
 </resources>

@@ -22,6 +22,7 @@ import com.huskydg.serverless.R
 import com.huskydg.serverless.DeployState
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.CloudflareClient
+import com.huskydg.serverless.ui.NewUuidOption
 
 @Composable
 fun IntroScreen(onNext: () -> Unit) {
@@ -107,6 +108,9 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
     var workerName by rememberSaveable { mutableStateOf(store.workerName) }
     // A workers.dev host label: a-z, 0-9 and inner hyphens, at most 63 characters.
     val workerNameValid = workerName.matches(Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"))
+    var newUuid by rememberSaveable { mutableStateOf(false) }
+    // Only a set-up that already deployed a Worker has a UUID worth keeping.
+    val deployedBefore = remember { store.workerPath != null || store.workerDomain != null }
     var loadingAccounts by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
     val deployState by viewModel.deployState.collectAsState()
@@ -242,6 +246,15 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 )
             }
 
+            if (selectedAccount != null && deployedBefore) {
+                Spacer(Modifier.height(8.dp))
+                NewUuidOption(
+                    checked = newUuid,
+                    enabled = deployState !is DeployState.Deploying && deployState !is DeployState.Verifying,
+                    onCheckedChange = { newUuid = it }
+                )
+            }
+
             Spacer(Modifier.height(16.dp))
             when (val ds = deployState) {
                 is DeployState.Deploying -> {
@@ -267,7 +280,7 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 onClick = {
                     val acc = selectedAccount ?: return@Button
                     viewModel.saveCloudflareLogin(token, acc)
-                    viewModel.deployHop1(token, acc.id, workerName, subdomainPrefix.ifBlank { null })
+                    viewModel.deployHop1(token, acc.id, workerName, subdomainPrefix.ifBlank { null }, newUuid = newUuid)
                 },
                 enabled = selectedAccount != null && workerNameValid && deployState !is DeployState.Deploying &&
                     deployState !is DeployState.Verifying,
