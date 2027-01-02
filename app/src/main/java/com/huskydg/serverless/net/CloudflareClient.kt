@@ -7,6 +7,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 
 /**
@@ -130,7 +132,10 @@ class CloudflareClient(private val apiToken: String) {
             // SQLite-backed classes are the kind available on the free plan.
             metadata.put("migrations", JSONObject().put("new_tag", "v1").put("new_sqlite_classes", JSONArray().put("Session")))
         }
+        putScript(accountId, scriptName, metadata, moduleJs)
+    }
 
+    private fun putScript(accountId: String, scriptName: String, metadata: JSONObject, moduleJs: String) {
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("metadata", null, metadata.toString().toRequestBody("application/json".toMediaType()))
             .addFormDataPart(
@@ -145,6 +150,79 @@ class CloudflareClient(private val apiToken: String) {
         http.newCall(req).execute().use { res ->
             JSONObject(res.body?.string() ?: "{}").requireSuccess()
         }
+    }
+
+    /** Uploads the subscription Worker, with its URL token as a secret. */
+    fun deploySubWorker(accountId: String, scriptName: String, moduleJs: String, subToken: String) {
+        val metadata = JSONObject()
+            .put("main_module", "worker.js")
+            .put(
+                "bindings",
+                JSONArray().put(JSONObject().put("type", "secret_text").put("name", "SUB_TOKEN").put("text", subToken))
+            )
+            .put("compatibility_date", "2024-09-23")
+        putScript(accountId, scriptName, metadata, moduleJs)
+    }
+
+    /** Deletes the script and its Durable Objects. A script that is already gone counts as deleted. */
+    fun deleteWorker(accountId: String, scriptName: String) {
+        val req = authedRequest("$base/accounts/$accountId/workers/scripts/$scriptName?force=true")
+            .delete()
+            .build()
+        http.newCall(req).execute().use { res ->
+            if (res.code == 404) return
+            JSONObject(res.body?.string() ?: "{}").requireSuccess()
+        }
+    }
+
+    /** Requests counted since 00:00 UTC, by script name. Durable Object figures are null if unavailable. */
+    data class Usage(
+        val requests: Map<String, Long>,
+        val errors: Map<String, Long>,
+        val objectRequests: Map<String, Long>?
+    )
+
+    /** Needs the token permission "Account Analytics: Read". The figures are sampled and lag a little. */
+    fun usageToday(accountId: String): Usage {
+        val now = Instant.now()
+        val start = now.truncatedTo(ChronoUnit.DAYS)
+        fun query(dataset: String, sums: String): List<JSONObject> {
+            val gql = "query(\$account: string, \$start: string, \$end: string) { viewer { " +
+                "accounts(filter: {accountTag: \$account}) { $dataset(limit: 10000, " +
+                "filter: {datetime_geq: \$start, datetime_leq: \$end}) { " +
+                "sum { $sums } dimensions { scriptName } } } } }"
+            val payload = JSONObject().put("query", gql).put(
+                "variables",
+                JSONObject().put("account", accountId).put("start", start.toString()).put("end", now.toString())
+            )
+            val req = authedRequest("$base/graphql")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { res ->
+                val body = JSONObject(res.body?.string() ?: "{}")
+                val errors = body.optJSONArray("errors")
+                if (errors != null && errors.length() > 0) {
+                    throw CloudflareException(errors.getJSONObject(0).optString("message"))
+                }
+                val accounts = body.optJSONObject("data")?.optJSONObject("viewer")?.optJSONArray("accounts")
+                if (accounts == null || accounts.length() == 0) {
+                    throw CloudflareException("No analytics access (HTTP ${res.code})")
+                }
+                val rows = accounts.getJSONObject(0).getJSONArray(dataset)
+                return (0 until rows.length()).map { rows.getJSONObject(it) }
+            }
+        }
+        fun List<JSONObject>.byScript(field: String): Map<String, Long> =
+            groupBy { it.getJSONObject("dimensions").getString("scriptName") }
+                .mapValues { (_, rows) -> rows.sumOf { it.getJSONObject("sum").getLong(field) } }
+
+        val invocations = query("workersInvocationsAdaptive", "requests errors")
+        val objects = try {
+            query("durableObjectsInvocationsAdaptiveGroups", "requests").byScript("requests")
+        } catch (e: CloudflareException) {
+            null
+        }
+        return Usage(invocations.byScript("requests"), invocations.byScript("errors"), objects)
     }
 
     /** PUT /accounts/{id}/workers/scripts/{name}/subdomain — enables the *.workers.dev route for the script. */
@@ -181,19 +259,22 @@ class CloudflareClient(private val apiToken: String) {
         }
     }
 
+    /** The account's workers.dev subdomain, created from [preferredPrefix] if it has none. */
+    fun ensureSubdomain(accountId: String, preferredPrefix: String?): String {
+        verifyToken()
+        getWorkersSubdomain(accountId)?.let { return it }
+        val prefix = preferredPrefix
+            ?: throw CloudflareException("Account has no workers.dev subdomain yet; a prefix is required to create one")
+        setWorkersSubdomain(accountId, prefix)
+        return prefix
+    }
+
     /**
-     * Full deploy flow: verify token → ensure account → ensure workers.dev subdomain → upload
-     * script → enable route → return the final `<script>.<subdomain>.workers.dev` domain.
+     * Full deploy flow: verify token → ensure workers.dev subdomain → upload script → enable
+     * route → return the final `<script>.<subdomain>.workers.dev` domain.
      */
     fun deployHop1(accountId: String, scriptName: String, uuid: String, preferredSubdomainPrefix: String?, moduleJs: String, keys: VlessKeys, path: String, masquerade: String, onUploaded: () -> Unit = {}): String {
-        verifyToken()
-        var subdomain = getWorkersSubdomain(accountId)
-        if (subdomain == null) {
-            val prefix = preferredSubdomainPrefix
-                ?: throw CloudflareException("Account has no workers.dev subdomain yet; a prefix is required to create one")
-            setWorkersSubdomain(accountId, prefix)
-            subdomain = prefix
-        }
+        val subdomain = ensureSubdomain(accountId, preferredSubdomainPrefix)
         deployWorker(accountId, scriptName, moduleJs, uuid, keys.decryption, keys.encryption, path, masquerade)
         onUploaded()
         enableWorkerDevRoute(accountId, scriptName)

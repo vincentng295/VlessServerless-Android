@@ -5,10 +5,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.huskydg.serverless.data.AppData
 import com.huskydg.serverless.data.SecureStore
+import com.huskydg.serverless.data.SubWorker
+import com.huskydg.serverless.data.Worker
 import com.huskydg.serverless.net.CloudflareClient
 import com.huskydg.serverless.net.HopUriBuilder
 import com.huskydg.serverless.net.MagicV2Ray
+import com.huskydg.serverless.net.SubScript
 import com.huskydg.serverless.net.VlessKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -23,8 +29,16 @@ sealed interface DeployState {
     data object Idle : DeployState
     data object Deploying : DeployState
     data object Verifying : DeployState
-    data class Done(val workerDomain: String) : DeployState
+    data object Done : DeployState
     data class Error(val message: String) : DeployState
+
+    val busy: Boolean get() = this is Deploying || this is Verifying
+}
+
+sealed interface UsageState {
+    data object Loading : UsageState
+    data class Ready(val usage: CloudflareClient.Usage) : UsageState
+    data class Error(val message: String) : UsageState
 }
 
 data class ConnectionUi(
@@ -34,8 +48,6 @@ data class ConnectionUi(
     val sessionName: String = ""
 )
 
-data class CloudflareAccountUi(val id: String, val name: String)
-
 class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = SecureStore(app)
@@ -43,20 +55,48 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
     private val _onboardingDone = MutableStateFlow(store.onboardingDone)
     val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
 
-    private val _cloudflareAccount = MutableStateFlow(
-        store.cloudflareAccountId?.let { id -> CloudflareAccountUi(id, store.cloudflareAccountName ?: id) }
-    )
-    val cloudflareAccount: StateFlow<CloudflareAccountUi?> = _cloudflareAccount.asStateFlow()
+    private val _data = MutableStateFlow(store.load())
+    val data: StateFlow<AppData> = _data.asStateFlow()
 
+    /** Deploying a relay Worker. */
     private val _deployState = MutableStateFlow<DeployState>(DeployState.Idle)
     val deployState: StateFlow<DeployState> = _deployState.asStateFlow()
+
+    /** Deploying or updating the subscription Worker. */
+    private val _subState = MutableStateFlow<DeployState>(DeployState.Idle)
+    val subState: StateFlow<DeployState> = _subState.asStateFlow()
+
+    /** Deleting a Worker: its script name and the error, if it failed. */
+    private val _deleting = MutableStateFlow(false)
+    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+    private val _deleteError = MutableStateFlow<String?>(null)
+    val deleteError: StateFlow<String?> = _deleteError.asStateFlow()
+
+    /** By account ID. */
+    private val _usage = MutableStateFlow<Map<String, UsageState>>(emptyMap())
+    val usage: StateFlow<Map<String, UsageState>> = _usage.asStateFlow()
 
     private val _connection = MutableStateFlow(ConnectionUi())
     val connection: StateFlow<ConnectionUi> = _connection.asStateFlow()
 
     private var stateReceiver: android.content.BroadcastReceiver? = null
 
-    fun store(): SecureStore = store
+    /** Only one subscription upload or removal at a time. */
+    private val subLock = Mutex()
+
+    @Synchronized
+    private fun mutate(change: (AppData) -> AppData) {
+        val next = change(_data.value)
+        store.save(next)
+        _data.value = next
+    }
+
+    /** Applies [change] to the Worker's current state, if it still exists. */
+    fun updateWorker(id: String, change: (Worker) -> Worker) = mutate { d ->
+        d.workers.find { it.id == id }?.let { d.put(change(it)) } ?: d
+    }
+
+    fun select(id: String) = mutate { it.copy(selectedId = id) }
 
     fun startListeningMagicState() {
         if (stateReceiver != null) return
@@ -85,97 +125,188 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A new, not yet deployed Worker. Link settings are copied from the selected one. */
+    fun newWorker(name: String, scriptName: String, account: CloudflareClient.Account, token: String): Worker {
+        val base = _data.value.selected
+        val fresh = Worker(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifEmpty { scriptName },
+            scriptName = scriptName,
+            accountId = account.id,
+            accountName = account.name,
+            apiToken = token.trim(),
+            uuid = UUID.randomUUID().toString()
+        )
+        if (base == null) return fresh
+        return fresh.copy(
+            transport = base.transport,
+            masquerade = base.masquerade,
+            spoofEnabled = base.spoofEnabled,
+            spoofDomain = base.spoofDomain,
+            spoofMethod = base.spoofMethod
+        )
+    }
+
     /**
-     * Full onboarding deploy: verify token → account → ensure workers.dev subdomain →
-     * upload Hop-1 script with the UUID bound → enable route. Runs on IO dispatcher.
+     * Uploads a new or existing Worker with fresh keys. It enters the list as soon as it is on the
+     * dashboard, so that a Worker that never answers can still be redeployed or deleted.
      */
-    fun deployHop1(
-        apiToken: String,
-        accountId: String,
-        workerName: String,
-        subdomainPrefixIfNeeded: String?,
-        keepAddress: Boolean = false,
-        newUuid: Boolean = false
-    ) {
+    fun deploy(target: Worker, subdomainPrefix: String?, newUuid: Boolean = false) {
+        if (_deployState.value.busy) return
         _deployState.value = DeployState.Deploying
-        val previousDomain = store.workerDomain
-        val previousAddress = store.hop1Address
-        // An IP or domain the user typed, as opposed to the Worker domain filled in by a deploy.
-        val customAddress = previousAddress?.takeIf { keepAddress && it.isNotBlank() && it != previousDomain }
-        // Once the new script is uploaded, the previous keys no longer work.
-        var uploaded = false
-        // No domain stored means no connect, import or link until the Worker has responded.
-        store.workerDomain = null
-        store.hop1Address = customAddress
         viewModelScope.launch {
             try {
-                val domain = withContext(Dispatchers.IO) {
-                    val client = CloudflareClient(apiToken)
-                    val uuid = if (newUuid) UUID.randomUUID().toString() else store.hop1Uuid
+                withContext(Dispatchers.IO) {
+                    val client = CloudflareClient(target.apiToken)
+                    val uuid = if (newUuid) UUID.randomUUID().toString() else target.uuid
                     val js = getApplication<Application>().assets.open("worker.js").bufferedReader().use { it.readText() }
                     val keys = VlessKeys.generate()
-                    val path = HopUriBuilder.normalizePath(store.hop1Path.orEmpty())
-                    val masquerade = HopUriBuilder.normalizeMasquerade(store.masqueradeUrl.orEmpty())
-                    val deployed = client.deployHop1(accountId, workerName, uuid, subdomainPrefixIfNeeded, js, keys, path, masquerade) {
-                        uploaded = true
-                        // Only the public half is kept; the private key lives in the Worker secret.
-                        store.vlessEncryption = keys.encryption
-                        store.workerPath = path
-                        // Saved only now: until the upload, the old Worker still expects the old UUID.
-                        store.hop1Uuid = uuid
+                    val path = HopUriBuilder.normalizePath(target.path)
+                    val masquerade = HopUriBuilder.normalizeMasquerade(target.masquerade)
+                    val deployed = client.deployHop1(
+                        target.accountId, target.scriptName, uuid, subdomainPrefix, js, keys, path, masquerade
+                    ) {
+                        // The previous keys no longer work. Only the public half is kept here.
+                        mutate { d ->
+                            val current = d.workers.find { it.id == target.id } ?: target
+                            d.put(
+                                current.copy(
+                                    uuid = uuid, encryption = keys.encryption, deployedPath = path, domain = null
+                                )
+                            ).copy(selectedId = target.id)
+                        }
                     }
                     _deployState.value = DeployState.Verifying
                     check(client.waitUntilReady(deployed, path, uuid)) {
                         getApplication<Application>().getString(R.string.worker_not_ready, deployed)
                     }
-                    deployed
+                    updateWorker(target.id) { it.copy(domain = deployed) }
                 }
-                store.workerName = workerName
-                store.cloudflareToken = apiToken
-                store.cloudflareAccountId = accountId
-                store.workerDomain = domain
-                store.hop1Address = customAddress ?: domain
-                _deployState.value = DeployState.Done(domain)
+                _deployState.value = DeployState.Done
+                syncSub()
             } catch (e: Exception) {
-                if (!uploaded) {
-                    store.workerDomain = previousDomain
-                    store.hop1Address = previousAddress
-                }
                 _deployState.value = DeployState.Error(e.message ?: e.toString())
             }
         }
     }
 
-    /** Uploads the current Worker again keeping its name and address, and its UUID unless [newUuid]. */
-    fun redeploy(newUuid: Boolean) {
-        val token = store.cloudflareToken ?: return
-        val accountId = store.cloudflareAccountId ?: return
-        deployHop1(token, accountId, store.workerName, null, keepAddress = true, newUuid = newUuid)
+    /** Drops finished or failed results; running work is left alone. */
+    fun clearResults() {
+        _deployState.update { if (it.busy) it else DeployState.Idle }
+        _subState.update { if (it.busy) it else DeployState.Idle }
+        _deleteError.value = null
     }
 
-    /** Drops a finished or failed deploy result; a running deploy is left alone. */
-    fun clearDeployResult() {
-        _deployState.update {
-            if (it is DeployState.Done || it is DeployState.Error) DeployState.Idle else it
+    /**
+     * Deletes the Worker from the dashboard and then from the app. With [localOnly] the
+     * dashboard is left alone, for when the token no longer works.
+     */
+    fun deleteWorker(id: String, localOnly: Boolean) {
+        val worker = _data.value.workers.find { it.id == id } ?: return
+        remove(localOnly, worker.apiToken, worker.accountId, worker.scriptName) {
+            mutate { d -> d.copy(workers = d.workers.filterNot { it.id == id }) }
+            syncSub()
         }
     }
 
-    /** Saves the token + chosen account as the logged-in Cloudflare account (does not deploy anything). */
-    fun saveCloudflareLogin(apiToken: String, account: CloudflareClient.Account) {
-        store.cloudflareToken = apiToken
-        store.cloudflareAccountId = account.id
-        store.cloudflareAccountName = account.name
-        _cloudflareAccount.value = CloudflareAccountUi(account.id, account.name)
+    fun deleteSub(localOnly: Boolean) {
+        val sub = _data.value.sub ?: return
+        remove(localOnly, sub.apiToken, sub.accountId, sub.scriptName) {
+            subLock.withLock { mutate { it.copy(sub = null) } }
+            _subState.value = DeployState.Idle
+        }
     }
 
-    /** Forgets the saved Cloudflare login. Does not affect a Worker already deployed. */
-    fun logoutCloudflare() {
-        store.clearCloudflareLogin()
-        _cloudflareAccount.value = null
-        // Otherwise the login screen would see the old "Done" state and skip straight past itself.
-        _deployState.value = DeployState.Idle
-        store.onboardingDone = false
-        _onboardingDone.value = false
+    private fun remove(localOnly: Boolean, token: String, accountId: String, scriptName: String, then: suspend () -> Unit) {
+        if (_deleting.value) return
+        _deleting.value = true
+        _deleteError.value = null
+        viewModelScope.launch {
+            try {
+                if (!localOnly) {
+                    withContext(Dispatchers.IO) { CloudflareClient(token).deleteWorker(accountId, scriptName) }
+                }
+                then()
+            } catch (e: Exception) {
+                _deleteError.value = e.message ?: e.toString()
+            } finally {
+                _deleting.value = false
+            }
+        }
+    }
+
+    fun createSub(scriptName: String, account: CloudflareClient.Account, token: String, subdomainPrefix: String?) {
+        if (_subState.value.busy) return
+        _subState.value = DeployState.Deploying
+        val draft = SubWorker(
+            scriptName, account.id, account.name, token.trim(),
+            token = UUID.randomUUID().toString().replace("-", "")
+        )
+        viewModelScope.launch { subLock.withLock { publish(draft, subdomainPrefix) } }
+    }
+
+    /** Uploads the link list again if it changed. Does nothing without a subscription Worker. */
+    fun syncSub() {
+        viewModelScope.launch {
+            subLock.withLock {
+                val sub = _data.value.sub ?: return@withLock
+                if (sub.domain != null && sub.published == SubScript.links(_data.value.workers)) return@withLock
+                _subState.value = DeployState.Deploying
+                publish(sub, null)
+            }
+        }
+    }
+
+    private suspend fun publish(sub: SubWorker, subdomainPrefix: String?) {
+        val links = SubScript.links(_data.value.workers)
+        try {
+            withContext(Dispatchers.IO) {
+                val client = CloudflareClient(sub.apiToken)
+                val subdomain = client.ensureSubdomain(sub.accountId, subdomainPrefix)
+                client.deploySubWorker(sub.accountId, sub.scriptName, SubScript.module(links), sub.token)
+                // Kept before the checks below, so it can be retried or deleted if they fail.
+                mutate { it.copy(sub = sub) }
+                client.enableWorkerDevRoute(sub.accountId, sub.scriptName)
+                val domain = "${sub.scriptName}.$subdomain.workers.dev"
+                _subState.value = DeployState.Verifying
+                check(client.waitUntilReady(domain, "", sub.token)) {
+                    getApplication<Application>().getString(R.string.worker_not_ready, domain)
+                }
+                mutate { it.copy(sub = sub.copy(domain = domain, published = links)) }
+            }
+            _subState.value = DeployState.Done
+        } catch (e: Exception) {
+            _subState.value = DeployState.Error(e.message ?: e.toString())
+        }
+    }
+
+    /** One query per account, as the free plan's daily limit is shared by all its Workers. */
+    fun refreshUsage() {
+        _data.value.workers.filter { it.apiToken.isNotEmpty() }.distinctBy { it.accountId }.forEach { w ->
+            if (_usage.value[w.accountId] == UsageState.Loading) return@forEach
+            _usage.update { it + (w.accountId to UsageState.Loading) }
+            viewModelScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { CloudflareClient(w.apiToken).usageToday(w.accountId) }
+                }
+                val state = result.fold(
+                    { UsageState.Ready(it) },
+                    { UsageState.Error(it.message ?: it.toString()) }
+                )
+                _usage.update { it + (w.accountId to state) }
+            }
+        }
+    }
+
+    /** Replaces the API token of everything on the same account. */
+    fun replaceToken(accountId: String, token: String) {
+        mutate { d ->
+            d.copy(
+                workers = d.workers.map { if (it.accountId == accountId) it.copy(apiToken = token) else it },
+                sub = d.sub?.let { if (it.accountId == accountId) it.copy(apiToken = token) else it }
+            )
+        }
+        refreshUsage()
     }
 
     fun listCloudflareAccounts(apiToken: String, onResult: (Result<List<CloudflareClient.Account>>) -> Unit) {
@@ -192,45 +323,22 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
         _onboardingDone.value = true
     }
 
-    private fun hop1Settings(): HopUriBuilder.Hop1Settings? {
-        val address = (store.hop1Address ?: store.workerDomain)?.trim()
-        // A kept custom address alone is not enough: the Worker must have responded.
-        if (address.isNullOrEmpty() || store.workerDomain == null) return null
-        return HopUriBuilder.Hop1Settings(
-            address = address,
-            uuid = store.hop1Uuid,
-            spoofEnabled = store.spoofEnabled,
-            spoofDomain = store.spoofDomain.orEmpty(),
-            spoofMethod = store.spoofMethod,
-            workerDomain = store.workerDomain,
-            encryption = store.vlessEncryption ?: "none",
-            path = store.workerPath ?: "/",
-            transport = store.transport
-        )
-    }
-
-    /** The Spoof SNI in effect for the current settings, or null when not used. */
-    fun activeSpoof(): String? = hop1Settings()?.let { HopUriBuilder.effectiveSpoof(it) }
-
-    /** The vless:// link for the current settings, or null before a Worker is set up. */
-    fun vlessUri(): String? = hop1Settings()?.let { HopUriBuilder.buildHop1Uri(it) }
-
-    fun connect(activity: Activity) {
-        val uri = vlessUri() ?: return
-        MagicV2Ray.connectByIntent(activity, uri, "VLESS Serverless")
+    fun connect(activity: Activity, worker: Worker) {
+        val uri = worker.linkSettings()?.let { HopUriBuilder.buildHop1Uri(it) } ?: return
+        MagicV2Ray.connectByIntent(activity, uri, worker.name)
     }
 
     /**
      * Adds the node to Magic V2Ray. Its install-config link only takes an http(s) subscription,
      * so we point it at the Worker's /sub/<UUID> with the current settings as query parameters.
      */
-    fun importToMagic(activity: Activity): Boolean {
-        val worker = store.workerDomain ?: return false
-        val settings = hop1Settings() ?: return false
-        val sub = Uri.parse("https://$worker/sub/${settings.uuid}").buildUpon()
+    fun importToMagic(activity: Activity, worker: Worker): Boolean {
+        val settings = worker.linkSettings() ?: return false
+        val sub = Uri.parse("https://${worker.domain}/sub/${settings.uuid}").buildUpon()
             .appendQueryParameter("address", settings.address)
             // The subscription lists both transports; this one comes first.
             .appendQueryParameter("type", settings.transport)
+            .appendQueryParameter("name", worker.name)
         val spoof = HopUriBuilder.effectiveSpoof(settings)
         if (spoof != null) {
             sub.appendQueryParameter("spoof", spoof)

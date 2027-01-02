@@ -29,23 +29,47 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.huskydg.serverless.R
+import com.huskydg.serverless.DeployState
+import com.huskydg.serverless.net.MagicV2Ray
 import com.huskydg.serverless.ServerlessViewModel
+import com.huskydg.serverless.net.HopUriBuilder
+import com.huskydg.serverless.net.SubScript
+import com.huskydg.serverless.ui.DeleteDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    viewModel: ServerlessViewModel,
+    onOpenSettings: () -> Unit,
+    onAddWorker: () -> Unit,
+    onAddSub: () -> Unit
+) {
     val connection by viewModel.connection.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
     val clipboard = LocalClipboardManager.current
-    val store = viewModel.store()
-    val vless = viewModel.vlessUri()
+    val data by viewModel.data.collectAsState()
+    val usage by viewModel.usage.collectAsState()
+    val deployState by viewModel.deployState.collectAsState()
+    val subState by viewModel.subState.collectAsState()
+    val deleting by viewModel.deleting.collectAsState()
+    val deleteError by viewModel.deleteError.collectAsState()
+    val selected = data.selected
+    val settings = selected?.linkSettings()
+    val vless = settings?.let { HopUriBuilder.buildHop1Uri(it) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDeleteSub by remember { mutableStateOf(false) }
     // Short screens (large display size) get a smaller dial and tighter gaps.
     val compact = LocalConfiguration.current.screenHeightDp < 760
     var showUuid by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.startListeningMagicState() }
     DisposableEffect(Unit) { onDispose { viewModel.stopListeningMagicState() } }
+    // Asks again when a Worker is added or a token changes accounts.
+    LaunchedEffect(data.workers.map { it.accountId }.toSet()) { viewModel.refreshUsage() }
+    // Closes a delete dialog once its entry is gone.
+    LaunchedEffect(selected?.id) { confirmDelete = false }
+    LaunchedEffect(data.sub == null) { confirmDeleteSub = false }
 
     fun copy(value: String) {
         clipboard.setText(AnnotatedString(value))
@@ -59,7 +83,10 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             CenterAlignedTopAppBar(
                 title = { Text("VLESS Serverless", fontWeight = FontWeight.SemiBold) },
                 actions = {
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+                    IconButton(onClick = { viewModel.refreshUsage() }) {
+                        Icon(Icons.Filled.Refresh, stringResource(R.string.refresh_usage))
+                    }
+                    IconButton(onClick = onOpenSettings, enabled = selected != null) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                 }
             )
         }
@@ -86,7 +113,10 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                 connected = connection.connected,
                 enabled = ready && (connection.connected || vless != null),
                 onClick = {
-                    activity?.let { if (connection.connected) viewModel.disconnect(it) else viewModel.connect(it) }
+                    activity?.let {
+                        if (connection.connected) viewModel.disconnect(it)
+                        else selected?.let { worker -> viewModel.connect(it, worker) }
+                    }
                 }
             )
             Spacer(Modifier.height(20.dp))
@@ -106,32 +136,69 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             )
             Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
 
-            Card(
+            Text(
+                stringResource(R.string.workers_title),
                 Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    val worker = store.workerDomain
-                    InfoRow("Worker", worker ?: stringResource(R.string.not_deployed), worker?.let { { copy(it) } })
-                    InfoRow(stringResource(R.string.address), store.hop1Address ?: worker ?: stringResource(R.string.not_set))
-                    InfoRow(
-                        "Spoof SNI",
-                        viewModel.activeSpoof() ?: stringResource(R.string.not_used)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            InfoRow(
-                                "UUID",
-                                if (showUuid) store.hop1Uuid else "•••••••• " + store.hop1Uuid.takeLast(4),
-                                { copy(store.hop1Uuid) }
-                            )
-                        }
-                        IconButton(onClick = { showUuid = !showUuid }) {
-                            Icon(
-                                if (showUuid) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (showUuid) stringResource(R.string.hide_uuid) else stringResource(R.string.show_uuid)
-                            )
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            if (data.workers.isEmpty()) Text(stringResource(R.string.no_workers))
+            data.workers.forEach { worker ->
+                WorkerCard(worker, worker.id == selected?.id, usage[worker.accountId]) { viewModel.select(worker.id) }
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAddWorker, enabled = !deployState.busy, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Add, null)
+                    Text(stringResource(R.string.add_worker))
+                }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.clearResults()
+                        confirmDelete = true
+                    },
+                    enabled = selected != null && !deployState.busy,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.Remove, null)
+                    Text(stringResource(R.string.delete_worker))
+                }
+            }
+            if (deployState.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+
+            if (selected != null) {
+                Spacer(Modifier.height(16.dp))
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        val worker = selected.domain
+                        InfoRow("Worker", worker ?: stringResource(R.string.not_deployed), worker?.let { { copy(it) } })
+                        InfoRow(
+                            stringResource(R.string.address),
+                            selected.address.ifBlank { worker ?: stringResource(R.string.not_set) }
+                        )
+                        InfoRow(
+                            "Spoof SNI",
+                            settings?.let { HopUriBuilder.effectiveSpoof(it) } ?: stringResource(R.string.not_used)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                InfoRow(
+                                    "UUID",
+                                    if (showUuid) selected.uuid else "•••••••• " + selected.uuid.takeLast(4),
+                                    { copy(selected.uuid) }
+                                )
+                            }
+                            IconButton(onClick = { showUuid = !showUuid }) {
+                                Icon(
+                                    if (showUuid) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    if (showUuid) stringResource(R.string.hide_uuid) else stringResource(R.string.show_uuid)
+                                )
+                            }
                         }
                     }
                 }
@@ -140,11 +207,11 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             Button(
                 onClick = {
-                    if (activity != null && !viewModel.importToMagic(activity)) {
+                    if (activity != null && selected != null && !viewModel.importToMagic(activity, selected)) {
                         Toast.makeText(context, context.getString(R.string.open_failed), Toast.LENGTH_LONG).show()
                     }
                 },
-                enabled = connection.magicInstalled && store.workerDomain != null,
+                enabled = connection.magicInstalled && settings != null,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Icon(Icons.Filled.AddLink, null)
@@ -160,6 +227,70 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenSettings: () -> Unit) {
                 Icon(Icons.Filled.ContentCopy, null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.copy_link))
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 24.dp))
+            Text(
+                stringResource(R.string.sub_title),
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            val sub = data.sub
+            if (sub == null) {
+                Text(stringResource(R.string.sub_help), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onAddSub, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, null)
+                    Text(stringResource(R.string.add_sub))
+                }
+            } else {
+                val url = sub.url
+                val stale = remember(data) { sub.published != SubScript.links(data.workers) }
+                Text(url ?: stringResource(R.string.not_ready, sub.scriptName), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(if (stale) R.string.sub_stale else R.string.sub_current),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                (subState as? DeployState.Error)?.let { Text(it.message, color = MaterialTheme.colorScheme.error) }
+                if (subState.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { url?.let { copy(it) } }, enabled = url != null) {
+                        Text(stringResource(R.string.copy))
+                    }
+                    TextButton(
+                        onClick = { activity?.let { a -> url?.let { MagicV2Ray.importSubscription(a, it) } } },
+                        enabled = url != null && connection.magicInstalled
+                    ) { Text(stringResource(R.string.add_to_magic_short)) }
+                    TextButton(onClick = { viewModel.syncSub() }, enabled = stale && !subState.busy) {
+                        Text(stringResource(R.string.sync))
+                    }
+                    TextButton(
+                        onClick = {
+                            viewModel.clearResults()
+                            confirmDeleteSub = true
+                        },
+                        enabled = !subState.busy
+                    ) { Text(stringResource(R.string.delete)) }
+                }
+            }
+
+            if (confirmDelete && selected != null) {
+                DeleteDialog(
+                    selected.scriptName, deleting, deleteError,
+                    onDelete = { viewModel.deleteWorker(selected.id, it) },
+                    onDismiss = { confirmDelete = false }
+                )
+            }
+            data.sub?.let {
+                if (confirmDeleteSub) {
+                    DeleteDialog(
+                        it.scriptName, deleting, deleteError,
+                        onDelete = { localOnly -> viewModel.deleteSub(localOnly) },
+                        onDismiss = { confirmDeleteSub = false }
+                    )
+                }
             }
         }
     }

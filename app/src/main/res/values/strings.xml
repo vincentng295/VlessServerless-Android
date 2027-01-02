@@ -30,8 +30,6 @@
     <string name="spoof_required">Enter a domain, or spoofing stays off.</string>
     <string name="worker_info">Worker details</string>
     <string name="cf_account">Cloudflare account</string>
-    <string name="log_out">Log out</string>
-    <string name="not_logged_in">Not logged in to Cloudflare.</string>
     <string name="next">Continue</string>
     <string name="intro">Set up a relay on your own Cloudflare Workers, then connect through Magic V2Ray. This app does not run a VPN itself.</string>
     <string name="how_it_works">How it works</string>
@@ -39,10 +37,8 @@
     <string name="phone_desc">Magic V2Ray runs the VPN</string>
     <string name="worker_desc">VLESS over TLS, free (100k requests/day)</string>
     <string name="limits">The Worker does not relay UDP (except DNS). Sites behind Cloudflare go through a third-party PROXYIP.</string>
-    <string name="connect_cf">Connect Cloudflare</string>
-    <string name="token_help">Create an API token in the Cloudflare dashboard with at least \"Account → Workers Scripts: Edit\", then paste it here. The token is stored only on this device (Keystore), and the app deploys the Worker straight to your account.</string>
+    <string name="token_help">Create an API token in the Cloudflare dashboard with at least \"Account → Workers Scripts: Edit\", then paste it here. The token is stored only on this device (Keystore), and the app deploys the Worker straight to your account. Also add “Account → Account Analytics: Read” to see request counts.</string>
     <string name="open_token_page">Open the API token page</string>
-    <string name="logged_in">Logged in</string>
     <string name="check_token">Check token and load accounts</string>
     <string name="choose_account">Choose a Cloudflare account</string>
     <string name="subdomain_label">workers.dev prefix (only if you have none)</string>
@@ -73,4 +69,33 @@
     <string name="transport_help">XHTTP (packet-up) needs a Worker deployed by this version: redeploy once. Then add the node or copy the link again.</string>
     <string name="new_uuid">Generate a new UUID</string>
     <string name="new_uuid_help">Off keeps the current UUID.</string>
+    <string name="workers_title">Workers</string>
+    <string name="no_workers">No Worker yet. Add one to start.</string>
+    <string name="add_worker">Add Worker</string>
+    <string name="delete_worker">Delete Worker</string>
+    <string name="delete">Delete</string>
+    <string name="remove_local">Remove from app only</string>
+    <string name="delete_warning">“%1$s” will be deleted from your Cloudflare dashboard. Its links stop working. This cannot be undone.</string>
+    <string name="delete_failed">Cloudflare did not delete it: %1$s\n\nRemoving it from the app only leaves it running on the dashboard.</string>
+    <string name="display_name">Display name</string>
+    <string name="display_name_help">Shown in the app and as the node name. Empty = Worker name.</string>
+    <string name="worker_name_taken">This name is already used in the app.</string>
+    <string name="not_ready">%1$s — not ready, redeploy or delete it</string>
+    <string name="refresh_usage">Refresh request counts</string>
+    <string name="usage_worker">This Worker today: %1$d requests, %2$d errors</string>
+    <string name="usage_account">Whole account: %1$d / %2$d (free plan)</string>
+    <string name="usage_objects">Durable Objects (XHTTP), whole account: %1$d / %2$d</string>
+    <string name="usage_reset">Resets at %1$s. Figures are approximate and lag a few minutes.</string>
+    <string name="usage_error">Can\'t read request counts. Add “Account → Account Analytics: Read” to the token. (%1$s)</string>
+    <string name="sub_title">Subscription Worker</string>
+    <string name="sub_help">A separate small Worker that serves one subscription link listing all your Workers.</string>
+    <string name="add_sub">Add subscription Worker</string>
+    <string name="sub_stale">Out of date. Tap Sync.</string>
+    <string name="sub_current">Up to date. Refresh the subscription in your client after changes.</string>
+    <string name="sync">Sync</string>
+    <string name="copy">Copy</string>
+    <string name="add_to_magic_short">Add</string>
+    <string name="new_token">Replace API token</string>
+    <string name="new_token_help">Applies to every Worker on this account.</string>
+    <string name="save">Save</string>
 </resources>

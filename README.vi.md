@@ -79,6 +79,12 @@ Mở [trang API token](https://dash.cloudflare.com/profile/api-tokens), rồi l�
 
 Mẫu này cấp nhiều quyền hơn mức app cần. Muốn token hẹp hơn, hãy chỉ giữ **Account → Workers Scripts: Edit** và giới hạn ở tài khoản của bạn.
 
+## Quản lý nhiều Worker
+
+- **Thêm Worker / Xóa Worker** ở màn hình chính. Xóa sẽ xóa luôn script (và Durable Objects) trên dashboard Cloudflare. Mỗi Worker có tài khoản, token, UUID, khoá, cài đặt và tên hiển thị riêng.
+- **Worker gom sub** (tuỳ chọn): một Worker nhỏ riêng trả về `/sub/<token ngẫu nhiên>` gồm mọi Worker với cả hai kiểu truyền. Tự cập nhật sau khi thêm, redeploy, xóa Worker và khi rời màn Cài đặt; bấm **Đồng bộ** để thử lại. Ai có link này đều dùng được tất cả Worker của bạn.
+- **Số request** cần quyền **Account → Account Analytics: Read** cho token, template Workers không có sẵn quyền này. Hạn mức 100.000 request/ngày của gói Free tính chung cả tài khoản, reset lúc 00:00 UTC. Số liệu gần đúng.
+
 ## Cài đặt
 
 | Mục | Ý nghĩa |

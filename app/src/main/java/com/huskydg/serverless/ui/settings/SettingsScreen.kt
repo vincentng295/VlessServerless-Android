@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.huskydg.serverless.DeployState
+import com.huskydg.serverless.data.Worker
 import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.HopUriBuilder
@@ -21,23 +22,33 @@ import com.huskydg.serverless.ui.NewUuidOption
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout: () -> Unit) {
-    val store = viewModel.store()
-    val cloudflareAccount by viewModel.cloudflareAccount.collectAsState()
+fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit) {
+    val data by viewModel.data.collectAsState()
+    // Nothing to edit once the last Worker is gone.
+    val worker = data.selected ?: return
+    fun update(change: (Worker) -> Worker) = viewModel.updateWorker(worker.id, change)
 
-    var address by remember { mutableStateOf(store.hop1Address ?: store.workerDomain ?: "") }
-    var path by remember { mutableStateOf(store.hop1Path ?: HopUriBuilder.DEFAULT_PATH) }
-    var masquerade by remember { mutableStateOf(store.masqueradeUrl ?: HopUriBuilder.DEFAULT_MASQUERADE) }
-    var transport by remember { mutableStateOf(store.transport) }
-    var spoofEnabled by remember { mutableStateOf(store.spoofEnabled) }
-    var spoofDomain by remember { mutableStateOf(store.spoofDomain ?: "") }
-    var spoofMethod by remember { mutableStateOf(store.spoofMethod) }
+    var name by remember(worker.id) { mutableStateOf(worker.name) }
+    var address by remember(worker.id) { mutableStateOf(worker.address) }
+    var path by remember(worker.id) { mutableStateOf(worker.path) }
+    var masquerade by remember(worker.id) { mutableStateOf(worker.masquerade) }
+    var transport by remember(worker.id) { mutableStateOf(worker.transport) }
+    var spoofEnabled by remember(worker.id) { mutableStateOf(worker.spoofEnabled) }
+    var spoofDomain by remember(worker.id) { mutableStateOf(worker.spoofDomain) }
+    var spoofMethod by remember(worker.id) { mutableStateOf(worker.spoofMethod) }
+    var newToken by remember(worker.id) { mutableStateOf("") }
 
     val deployState by viewModel.deployState.collectAsState()
-    val deploying = deployState is DeployState.Deploying || deployState is DeployState.Verifying
+    val deploying = deployState.busy
     var confirmRedeploy by rememberSaveable { mutableStateOf(false) }
     var newUuid by rememberSaveable { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { viewModel.clearDeployResult() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearResults()
+            // Names and addresses are part of the links, so the subscription follows on the way out.
+            viewModel.syncSub()
+        }
+    }
 
     val isIp = remember(address) { HopUriBuilder.isIpLiteral(address) }
 
@@ -64,12 +75,25 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it.take(40)
+                    update { w -> w.copy(name = name.ifBlank { w.scriptName }) }
+                },
+                label = { Text(stringResource(R.string.display_name)) },
+                supportingText = { Text(stringResource(R.string.display_name_help)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
                 value = address,
                 onValueChange = {
                     address = it
-                    store.hop1Address = it
+                    update { w -> w.copy(address = it) }
                 },
                 label = { Text("Address") },
+                placeholder = { Text(worker.domain.orEmpty()) },
                 singleLine = true,
                 supportingText = {
                     Text(if (isIp) stringResource(R.string.detected_ip) else stringResource(R.string.detected_domain))
@@ -81,7 +105,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 value = path,
                 onValueChange = {
                     path = it
-                    store.hop1Path = it
+                    update { w -> w.copy(path = it) }
                 },
                 label = { Text("Path") },
                 placeholder = { Text(HopUriBuilder.DEFAULT_PATH) },
@@ -94,7 +118,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                 value = masquerade,
                 onValueChange = {
                     masquerade = it
-                    store.masqueradeUrl = it
+                    update { w -> w.copy(masquerade = it) }
                 },
                 label = { Text(stringResource(R.string.masquerade_label)) },
                 placeholder = { Text(HopUriBuilder.DEFAULT_MASQUERADE) },
@@ -118,7 +142,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                         selected = transport == value,
                         onClick = {
                             transport = value
-                            store.transport = value
+                            update { w -> w.copy(transport = value) }
                         },
                         label = { Text(label) }
                     )
@@ -140,7 +164,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                         checked = spoofEnabled,
                         onCheckedChange = {
                             spoofEnabled = it
-                            store.spoofEnabled = it
+                            update { w -> w.copy(spoofEnabled = it) }
                         }
                     )
                 }
@@ -151,7 +175,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                             value = spoofDomain,
                             onValueChange = {
                                 spoofDomain = it
-                                store.spoofDomain = it
+                                update { w -> w.copy(spoofDomain = it) }
                             },
                             label = { Text(stringResource(if (isIp) R.string.spoof_label_ip else R.string.spoof_label)) },
                             isError = isIp && spoofDomain.isBlank(),
@@ -175,7 +199,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                             value = spoofMethod,
                             onValueChange = {
                                 spoofMethod = it
-                                store.spoofMethod = it
+                                update { w -> w.copy(spoofMethod = it) }
                             },
                             label = { Text("Spoof method") },
                             singleLine = true,
@@ -194,7 +218,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                     newUuid = false
                     confirmRedeploy = true
                 },
-                enabled = !deploying && cloudflareAccount != null && store.cloudflareToken != null,
+                enabled = !deploying && worker.apiToken.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.redeploy)) }
             when (val ds = deployState) {
@@ -227,7 +251,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
                     confirmButton = {
                         TextButton(onClick = {
                             confirmRedeploy = false
-                            viewModel.redeploy(newUuid)
+                            viewModel.deploy(worker, null, newUuid)
                         }) { Text(stringResource(R.string.redeploy)) }
                     },
                     dismissButton = {
@@ -241,28 +265,32 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit, onLogout:
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.worker_info), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text("Domain: ${store.workerDomain ?: stringResource(R.string.not_deployed)}", style = MaterialTheme.typography.bodyMedium)
-            Text("UUID: ${store.hop1Uuid}", style = MaterialTheme.typography.bodyMedium)
+            Text("Worker: ${worker.scriptName}", style = MaterialTheme.typography.bodyMedium)
+            Text("Domain: ${worker.domain ?: stringResource(R.string.not_deployed)}", style = MaterialTheme.typography.bodyMedium)
+            Text("UUID: ${worker.uuid}", style = MaterialTheme.typography.bodyMedium)
 
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.cf_account), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            if (cloudflareAccount != null) {
-                Text(cloudflareAccount!!.name, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(enabled = !deploying, onClick = {
-                    viewModel.logoutCloudflare()
-                    onLogout()
-                }) { Text(stringResource(R.string.log_out)) }
-            } else {
-                Text(
-                    stringResource(R.string.not_logged_in),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
+            Text(worker.accountName, style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = newToken,
+                onValueChange = { newToken = it },
+                label = { Text(stringResource(R.string.new_token)) },
+                supportingText = { Text(stringResource(R.string.new_token_help)) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = newToken.isNotBlank() && !deploying,
+                onClick = {
+                    viewModel.replaceToken(worker.accountId, newToken.trim())
+                    newToken = ""
+                }
+            ) { Text(stringResource(R.string.save)) }
         }
     }
 }

@@ -29,8 +29,6 @@
     <string name="spoof_required">Hãy nhập domain, nếu không spoof sẽ không được dùng.</string>
     <string name="worker_info">Thông tin Worker</string>
     <string name="cf_account">Tài khoản Cloudflare</string>
-    <string name="log_out">Đăng xuất</string>
-    <string name="not_logged_in">Chưa đăng nhập Cloudflare.</string>
     <string name="next">Tiếp tục</string>
     <string name="intro">Tự dựng relay trên Cloudflare Workers của chính bạn rồi kết nối qua Magic V2Ray. App này không chạy VPN.</string>
     <string name="how_it_works">Cách hoạt động</string>
@@ -38,10 +36,8 @@
     <string name="phone_desc">Magic V2Ray chạy VPN</string>
     <string name="worker_desc">VLESS qua TLS, miễn phí (100k req/ngày)</string>
     <string name="limits">Worker không chuyển tiếp UDP (trừ DNS). Trang đích nằm sau Cloudflare được đi qua PROXYIP của bên thứ ba.</string>
-    <string name="connect_cf">Kết nối Cloudflare</string>
-    <string name="token_help">Tạo API Token tại Cloudflare Dashboard với quyền tối thiểu \"Account → Workers Scripts: Edit\", rồi dán vào đây. Token chỉ lưu trên máy bạn (Keystore), app tự deploy Worker thẳng vào tài khoản của bạn.</string>
+    <string name="token_help">Tạo API Token tại Cloudflare Dashboard với quyền tối thiểu \"Account → Workers Scripts: Edit\", rồi dán vào đây. Token chỉ lưu trên máy bạn (Keystore), app tự deploy Worker thẳng vào tài khoản của bạn. Thêm quyền “Account → Account Analytics: Read” để xem số request.</string>
     <string name="open_token_page">Mở trang tạo API Token</string>
-    <string name="logged_in">Đã đăng nhập</string>
     <string name="check_token">Kiểm tra token &amp; lấy tài khoản</string>
     <string name="choose_account">Chọn tài khoản Cloudflare</string>
     <string name="subdomain_label">Tiền tố workers.dev (chỉ cần nếu tài khoản chưa có)</string>
@@ -72,4 +68,33 @@
     <string name="transport_help">XHTTP (packet-up) cần Worker được deploy bằng bản này: hãy redeploy một lần. Sau đó thêm lại node hoặc copy lại link.</string>
     <string name="new_uuid">Tạo UUID mới ngẫu nhiên</string>
     <string name="new_uuid_help">Bỏ chọn để giữ UUID hiện tại.</string>
+    <string name="workers_title">Danh sách Worker</string>
+    <string name="no_workers">Chưa có Worker nào. Hãy thêm một Worker.</string>
+    <string name="add_worker">Thêm Worker</string>
+    <string name="delete_worker">Xóa Worker</string>
+    <string name="delete">Xóa</string>
+    <string name="remove_local">Chỉ gỡ khỏi app</string>
+    <string name="delete_warning">“%1$s” sẽ bị xóa trên dashboard Cloudflare. Các link của nó sẽ ngừng hoạt động. Không thể hoàn tác.</string>
+    <string name="delete_failed">Cloudflare không xóa được: %1$s\n\nNếu chỉ gỡ khỏi app, Worker vẫn chạy trên dashboard.</string>
+    <string name="display_name">Tên hiển thị</string>
+    <string name="display_name_help">Hiện trong app và làm tên node. Để trống = tên Worker.</string>
+    <string name="worker_name_taken">Tên này đã được dùng trong app.</string>
+    <string name="not_ready">%1$s — chưa sẵn sàng, hãy redeploy hoặc xóa</string>
+    <string name="refresh_usage">Tải lại số request</string>
+    <string name="usage_worker">Worker này hôm nay: %1$d request, %2$d lỗi</string>
+    <string name="usage_account">Cả tài khoản: %1$d / %2$d (gói Free)</string>
+    <string name="usage_objects">Durable Objects (XHTTP), cả tài khoản: %1$d / %2$d</string>
+    <string name="usage_reset">Reset lúc %1$s. Số liệu gần đúng, trễ vài phút.</string>
+    <string name="usage_error">Không đọc được số request. Hãy thêm quyền “Account → Account Analytics: Read” cho token. (%1$s)</string>
+    <string name="sub_title">Worker gom sub</string>
+    <string name="sub_help">Một Worker nhỏ riêng, trả về một link sub chứa tất cả Worker của bạn.</string>
+    <string name="add_sub">Thêm Worker gom sub</string>
+    <string name="sub_stale">Chưa cập nhật. Bấm Đồng bộ.</string>
+    <string name="sub_current">Đã cập nhật. Sau khi thay đổi, hãy làm mới sub trong client.</string>
+    <string name="sync">Đồng bộ</string>
+    <string name="copy">Copy</string>
+    <string name="add_to_magic_short">Thêm</string>
+    <string name="new_token">Thay API token</string>
+    <string name="new_token_help">Áp dụng cho mọi Worker trong tài khoản này.</string>
+    <string name="save">Lưu</string>
 </resources>

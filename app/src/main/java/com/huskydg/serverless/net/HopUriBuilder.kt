@@ -75,7 +75,9 @@ object HopUriBuilder {
         /** Request path; must match the deployed Worker. */
         val path: String = DEFAULT_PATH,
         /** [TRANSPORT_WS] or [TRANSPORT_XHTTP]; the Worker accepts both. */
-        val transport: String = TRANSPORT_WS
+        val transport: String = TRANSPORT_WS,
+        /** Node name shown by the client. */
+        val name: String = "Hop1-CF"
     )
 
     /**
@@ -125,6 +127,7 @@ object HopUriBuilder {
             q.append("&spoofMethod=").append(URLEncoder.encode(settings.spoofMethod.ifBlank { "decoy222" }, "UTF-8"))
         }
 
-        return "vless://${settings.uuid}@$connectTarget:443?$q#Hop1-CF"
+        val fragment = URLEncoder.encode(settings.name, "UTF-8").replace("+", "%20")
+        return "vless://${settings.uuid}@$connectTarget:443?$q#$fragment"
     }
 }

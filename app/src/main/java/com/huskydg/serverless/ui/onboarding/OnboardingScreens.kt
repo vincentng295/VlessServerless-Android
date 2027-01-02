@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +23,7 @@ import com.huskydg.serverless.R
 import com.huskydg.serverless.DeployState
 import com.huskydg.serverless.ServerlessViewModel
 import com.huskydg.serverless.net.CloudflareClient
-import com.huskydg.serverless.ui.NewUuidOption
+import java.util.UUID
 
 @Composable
 fun IntroScreen(onNext: () -> Unit) {
@@ -94,42 +95,70 @@ private fun ChainArrow() {
     }
 }
 
+/** Adds a relay Worker, or with [isSub] the subscription Worker. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit) {
+fun AddWorkerScreen(viewModel: ServerlessViewModel, isSub: Boolean, onDone: () -> Unit, onBack: (() -> Unit)?) {
     val context = LocalContext.current
-    val store = viewModel.store()
-    val loggedInAccount by viewModel.cloudflareAccount.collectAsState()
-    var token by remember { mutableStateOf(store.cloudflareToken ?: "") }
-    var accounts by remember { mutableStateOf<List<CloudflareClient.Account>>(emptyList()) }
-    var selectedAccount by remember {
-        mutableStateOf(loggedInAccount?.let { CloudflareClient.Account(it.id, it.name) })
+    val data by viewModel.data.collectAsState()
+    val nodeState by viewModel.deployState.collectAsState()
+    val subState by viewModel.subState.collectAsState()
+    val state = if (isSub) subState else nodeState
+
+    // Stays the same across retries, so a half-finished deploy is not added twice.
+    val draftId = rememberSaveable { UUID.randomUUID().toString() }
+    // Once the script is on the dashboard, its name and account must not change.
+    val uploadedNode = data.workers.find { it.id == draftId }
+    val uploadedSub = data.sub.takeIf { isSub }
+    val locked = uploadedNode != null || uploadedSub != null
+
+    // Accounts already in use can be picked without pasting the token again.
+    val saved = remember(data) {
+        (data.workers.map { CloudflareClient.Account(it.accountId, it.accountName) to it.apiToken } +
+            listOfNotNull(data.sub?.let { CloudflareClient.Account(it.accountId, it.accountName) to it.apiToken }))
+            .filter { it.second.isNotEmpty() }
+            .distinctBy { it.first.id }
     }
-    var subdomainPrefix by remember { mutableStateOf("") }
-    var workerName by rememberSaveable { mutableStateOf(store.workerName) }
-    // A workers.dev host label: a-z, 0-9 and inner hyphens, at most 63 characters.
-    val workerNameValid = workerName.matches(Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"))
-    var newUuid by rememberSaveable { mutableStateOf(false) }
-    // Only a set-up that already deployed a Worker has a UUID worth keeping.
-    val deployedBefore = remember { store.workerPath != null || store.workerDomain != null }
+    var token by remember { mutableStateOf(saved.firstOrNull()?.second ?: "") }
+    var selectedAccount by remember { mutableStateOf(saved.firstOrNull()?.first) }
+    var accounts by remember { mutableStateOf<List<CloudflareClient.Account>>(emptyList()) }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    var scriptName by rememberSaveable {
+        mutableStateOf((if (isSub) "sub-" else "web-app-") + UUID.randomUUID().toString().take(6))
+    }
+    var subdomainPrefix by rememberSaveable { mutableStateOf("") }
     var loadingAccounts by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
-    val deployState by viewModel.deployState.collectAsState()
+    var started by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(deployState) {
-        if (deployState is DeployState.Done) onDeployed()
-    }
+    // A workers.dev host label: a-z, 0-9 and inner hyphens, at most 63 characters.
+    val nameValid = scriptName.matches(Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"))
+    val nameTaken = !locked && selectedAccount?.let { data.isNameTaken(it.id, scriptName) } == true
 
-    Scaffold { padding ->
+    LaunchedEffect(Unit) { if (!state.busy) viewModel.clearResults() }
+    LaunchedEffect(state) { if (started && state is DeployState.Done) onDone() }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(stringResource(if (isSub) R.string.add_sub else R.string.add_worker)) },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                }
+            }
+        )
+    }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
                 .verticalScroll(rememberScrollState()).padding(24.dp),
         ) {
-            Text(stringResource(R.string.connect_cf), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.token_help),
-                style = MaterialTheme.typography.bodyMedium
-            )
+            if (isSub) {
+                Text(stringResource(R.string.sub_help), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+            }
+            Text(stringResource(R.string.token_help), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             var showGuide by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { showGuide = true }) { Text(stringResource(R.string.token_guide)) }
@@ -140,34 +169,26 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 )
             }) { Text(stringResource(R.string.open_token_page)) }
 
-            if (loggedInAccount != null) {
-                Spacer(Modifier.height(16.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(stringResource(R.string.logged_in), style = MaterialTheme.typography.bodySmall)
-                            Text(loggedInAccount!!.name, fontWeight = FontWeight.SemiBold)
-                        }
-                        TextButton(onClick = {
-                            viewModel.logoutCloudflare()
-                            token = ""
-                            accounts = emptyList()
-                            selectedAccount = null
-                        }) { Text(stringResource(R.string.log_out)) }
-                    }
-                }
+            saved.forEach { (account, savedToken) ->
+                FilterChip(
+                    selected = selectedAccount?.id == account.id,
+                    enabled = !locked && !state.busy,
+                    onClick = {
+                        token = savedToken
+                        selectedAccount = account
+                        accounts = emptyList()
+                    },
+                    label = { Text(account.name) }
+                )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it; accounts = emptyList(); selectedAccount = null },
                 label = { Text("Cloudflare API Token") },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                enabled = !locked && !state.busy,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -176,19 +197,16 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 onClick = {
                     loadingAccounts = true
                     accountError = null
-                    viewModel.listCloudflareAccounts(token) { result ->
+                    viewModel.listCloudflareAccounts(token.trim()) { result ->
                         loadingAccounts = false
                         result.onSuccess { list ->
                             accounts = list
-                            if (list.size == 1) {
-                                selectedAccount = list[0]
-                                viewModel.saveCloudflareLogin(token, list[0])
-                            }
+                            if (list.size == 1) selectedAccount = list[0]
                         }
                         result.onFailure { accountError = it.message }
                     }
                 },
-                enabled = token.isNotBlank() && !loadingAccounts,
+                enabled = token.isNotBlank() && !loadingAccounts && !locked && !state.busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (loadingAccounts) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -204,18 +222,13 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 Text(stringResource(R.string.choose_account), fontWeight = FontWeight.SemiBold)
                 accounts.forEach { acc ->
                     Row(
-                        Modifier.fillMaxWidth().clickable {
-                            selectedAccount = acc
-                            viewModel.saveCloudflareLogin(token, acc)
-                        },
+                        Modifier.fillMaxWidth().clickable(enabled = !locked) { selectedAccount = acc },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = selectedAccount?.id == acc.id,
-                            onClick = {
-                                selectedAccount = acc
-                                viewModel.saveCloudflareLogin(token, acc)
-                            }
+                            enabled = !locked,
+                            onClick = { selectedAccount = acc }
                         )
                         Text(acc.name)
                     }
@@ -224,14 +237,29 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
 
             if (selectedAccount != null) {
                 Spacer(Modifier.height(12.dp))
+                if (!isSub) {
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it.take(40) },
+                        label = { Text(stringResource(R.string.display_name)) },
+                        supportingText = { Text(stringResource(R.string.display_name_help)) },
+                        enabled = !locked && !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 OutlinedTextField(
-                    value = workerName,
+                    value = uploadedSub?.scriptName ?: scriptName,
                     onValueChange = { input ->
-                        workerName = input.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(63)
+                        scriptName = input.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(63)
                     },
                     label = { Text(stringResource(R.string.worker_name_label)) },
-                    supportingText = { Text(stringResource(R.string.worker_name_help)) },
-                    isError = !workerNameValid,
+                    supportingText = {
+                        Text(stringResource(if (nameTaken) R.string.worker_name_taken else R.string.worker_name_help))
+                    },
+                    isError = !nameValid || nameTaken,
+                    enabled = !locked && !state.busy,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -246,44 +274,31 @@ fun CloudflareTokenScreen(viewModel: ServerlessViewModel, onDeployed: () -> Unit
                 )
             }
 
-            if (selectedAccount != null && deployedBefore) {
-                Spacer(Modifier.height(8.dp))
-                NewUuidOption(
-                    checked = newUuid,
-                    enabled = deployState !is DeployState.Deploying && deployState !is DeployState.Verifying,
-                    onCheckedChange = { newUuid = it }
-                )
-            }
-
             Spacer(Modifier.height(16.dp))
-            when (val ds = deployState) {
-                is DeployState.Deploying -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.deploying))
-                    }
+            when (state) {
+                is DeployState.Deploying, is DeployState.Verifying -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(if (state is DeployState.Deploying) R.string.deploying else R.string.verifying_worker))
                 }
-                is DeployState.Verifying -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.verifying_worker))
-                    }
-                }
-                is DeployState.Error -> Text(ds.message, color = MaterialTheme.colorScheme.error)
+                is DeployState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
                 else -> {}
             }
 
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = {
-                    val acc = selectedAccount ?: return@Button
-                    viewModel.saveCloudflareLogin(token, acc)
-                    viewModel.deployHop1(token, acc.id, workerName, subdomainPrefix.ifBlank { null }, newUuid = newUuid)
+                    val account = selectedAccount ?: return@Button
+                    val prefix = subdomainPrefix.ifBlank { null }
+                    started = true
+                    if (isSub) {
+                        viewModel.createSub(uploadedSub?.scriptName ?: scriptName, account, token, prefix)
+                    } else {
+                        val target = uploadedNode
+                            ?: viewModel.newWorker(displayName, scriptName, account, token).copy(id = draftId)
+                        viewModel.deploy(target, prefix)
+                    }
                 },
-                enabled = selectedAccount != null && workerNameValid && deployState !is DeployState.Deploying &&
-                    deployState !is DeployState.Verifying,
+                enabled = selectedAccount != null && nameValid && !nameTaken && !state.busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.deploy)) }
         }

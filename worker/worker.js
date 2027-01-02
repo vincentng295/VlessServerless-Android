@@ -215,6 +215,9 @@ function formatManifest(url, env, rawId) {
   const proto = [118, 108, 101, 115, 115].map((c) => String.fromCharCode(c)).join('');
   const encParam = (env && env.CLIENT_PARAM) || 'none';
 
+  const label = String(q.get('name') || '').trim().slice(0, 64);
+  const title = (suffix, fallback) => (label ? encodeURIComponent(`${label} ${suffix}`) : fallback);
+
   // Hybrid subscription: one node per transport, the requested one first.
   const node = (transport, name) =>
     `${proto}://${rawId}@${useAlt && !isIp ? alt : addr}:443` +
@@ -227,10 +230,10 @@ function formatManifest(url, env, rawId) {
     `#${name}`;
 
   const links = [
-    node('type=ws', 'Edge-WS'),
+    node('type=ws', title('WS', 'Edge-WS')),
     node(
       `type=xhttp&mode=packet-up&alpn=h2&extra=${encodeURIComponent(JSON.stringify(XHTTP_EXTRA))}`,
-      'Edge-XHTTP'
+      title('XHTTP', 'Edge-XHTTP')
     ),
   ];
   if (xhttpFirst) links.reverse();

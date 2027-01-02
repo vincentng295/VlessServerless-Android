@@ -79,6 +79,12 @@ Open the [API token page](https://dash.cloudflare.com/profile/api-tokens), then 
 
 The template grants more than the app needs. For a narrower token, keep only **Account → Workers Scripts: Edit** and limit it to your own account.
 
+## Multiple Workers
+
+- **Add Worker / Delete Worker** on the home screen. Delete also removes the script (and its Durable Objects) from your Cloudflare dashboard. Each Worker has its own account, token, UUID, keys and settings, plus a display name.
+- **Subscription Worker** (optional): a separate small Worker serving `/sub/<random token>` with every Worker on both transports. It is updated after adding, redeploying or deleting a Worker and after leaving Settings; **Sync** retries. Anyone with this link can use all your Workers.
+- **Request counts** need **Account → Account Analytics: Read** on the token, which the Workers template does not include. The free plan's 100,000 requests a day are shared by the whole account and reset at 00:00 UTC. Figures are approximate.
+
 ## Settings
 
 | Setting | Meaning |
