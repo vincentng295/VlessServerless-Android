@@ -47,13 +47,6 @@ data class Worker(
     }
 }
 
-/** One round robin member: a Worker on one transport. */
-data class RrNode(val worker: Worker, val transport: String) {
-    val key: String get() = "${worker.id}:$transport"
-    val label: String
-        get() = "${worker.name} ${if (transport == HopUriBuilder.TRANSPORT_XHTTP) "XHTTP" else "WS"}"
-}
-
 /** Magic V2Ray's limits for the members of a policygroup:// uri. */
 const val RR_MIN_NODES = 2
 const val RR_MAX_NODES = 256
@@ -79,30 +72,29 @@ data class AppData(
     val sub: SubWorker? = null,
     /** Connect through a round robin group instead of the selected Worker. */
     val roundRobin: Boolean = false,
-    /** Use every ready node, including ones added later; [rrKeys] is ignored while on. */
+    /** One transport for the whole group. */
+    val rrTransport: String = HopUriBuilder.TRANSPORT_WS,
+    /** Use every ready Worker, including ones added later; [rrIds] is ignored while on. */
     val rrAll: Boolean = true,
-    /** Hand-picked [RrNode.key]s. */
-    val rrKeys: Set<String> = emptySet()
+    /** Hand-picked [Worker.id]s. */
+    val rrIds: Set<String> = emptySet()
 ) {
     val selected: Worker? get() = workers.find { it.id == selectedId } ?: workers.firstOrNull()
 
-    /** Every node that can join the group: ready Workers on both transports. */
-    val rrCandidates: List<RrNode>
-        get() = workers.filter { it.domain != null }.flatMap {
-            listOf(RrNode(it, HopUriBuilder.TRANSPORT_WS), RrNode(it, HopUriBuilder.TRANSPORT_XHTTP))
-        }
+    /** Workers that can join the group. */
+    val rrCandidates: List<Worker> get() = workers.filter { it.domain != null }
 
-    val rrNodes: List<RrNode>
-        get() = rrCandidates.filter { rrAll || it.key in rrKeys }.take(RR_MAX_NODES)
+    val rrWorkers: List<Worker>
+        get() = rrCandidates.filter { rrAll || it.id in rrIds }.take(RR_MAX_NODES)
 
-    fun selectAllRr(all: Boolean): AppData = copy(rrAll = all, rrKeys = emptySet())
+    fun selectAllRr(all: Boolean): AppData = copy(rrAll = all, rrIds = emptySet())
 
-    fun toggleRr(key: String): AppData {
-        val current = rrNodes.map { it.key }.toSet()
-        val next = if (key in current) current - key else current + key
+    fun toggleRr(id: String): AppData {
+        val current = rrWorkers.map { it.id }.toSet()
+        val next = if (id in current) current - id else current + id
         // Ticking the last missing box is the same as "all".
-        val all = rrCandidates.all { it.key in next }
-        return copy(rrAll = all, rrKeys = if (all) emptySet() else next)
+        val all = rrCandidates.all { it.id in next }
+        return copy(rrAll = all, rrIds = if (all) emptySet() else next)
     }
 
     /** True when [scriptName] on [accountId] already belongs to an entry here. */
@@ -129,7 +121,7 @@ data class AppData(
             )
         }
         val out = JSONObject().put("workers", list).putOpt("selectedId", selectedId)
-            .put("roundRobin", roundRobin).put("rrAll", rrAll).put("rrKeys", JSONArray(rrKeys.toList()))
+            .put("roundRobin", roundRobin).put("rrAll", rrAll).put("rrIds", JSONArray(rrIds.toList())).put("rrTransport", rrTransport)
         sub?.let { s ->
             out.put(
                 "sub",
@@ -168,12 +160,13 @@ data class AppData(
                     token = s.getString("token"), domain = s.text("domain"), published = s.text("published")
                 )
             }
-            val keys = root.optJSONArray("rrKeys")
+            val ids = root.optJSONArray("rrIds")
             return AppData(
                 workers, root.text("selectedId"), sub,
                 roundRobin = root.optBoolean("roundRobin", false),
                 rrAll = root.optBoolean("rrAll", true),
-                rrKeys = keys?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+                rrTransport = root.optString("rrTransport", HopUriBuilder.TRANSPORT_WS),
+                rrIds = ids?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
             )
         }
     }

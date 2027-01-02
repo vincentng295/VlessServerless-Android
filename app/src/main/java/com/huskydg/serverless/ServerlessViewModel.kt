@@ -334,17 +334,20 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRoundRobin(on: Boolean) = mutate { it.copy(roundRobin = on) }
 
-    fun toggleRrNode(key: String) = mutate { it.toggleRr(key) }
+    fun toggleRrWorker(id: String) = mutate { it.toggleRr(id) }
 
-    fun selectAllRrNodes(all: Boolean) = mutate { it.selectAllRr(all) }
+    fun setRrTransport(transport: String) = mutate { it.copy(rrTransport = transport) }
+
+    fun selectAllRrWorkers(all: Boolean) = mutate { it.selectAllRr(all) }
 
     fun connectRoundRobin(activity: Activity) {
-        val members = _data.value.rrNodes.mapNotNull { node ->
-            node.worker.linkSettings(node.transport, node.label)?.let { HopUriBuilder.buildHop1Uri(it) }
+        val data = _data.value
+        val members = data.rrWorkers.mapNotNull { worker ->
+            worker.linkSettings(data.rrTransport)?.let { HopUriBuilder.buildHop1Uri(it) }
         }
         if (members.size < RR_MIN_NODES) return
         MagicV2Ray.connectByIntent(
-            activity, HopUriBuilder.buildRoundRobinUri(members), "Round robin (${members.size})"
+            activity, HopUriBuilder.buildRoundRobinUri(members), "Round robin ${if (data.rrTransport == HopUriBuilder.TRANSPORT_XHTTP) "XHTTP" else "WS"} (${members.size})"
         )
     }
 

@@ -13,17 +13,20 @@ import androidx.compose.ui.unit.dp
 import com.huskydg.serverless.R
 import com.huskydg.serverless.data.AppData
 import com.huskydg.serverless.data.RR_MIN_NODES
+import com.huskydg.serverless.net.HopUriBuilder
 
 /** Picks the members of the round robin group. Changes apply on the next connect. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoundRobinCard(
     data: AppData,
     supported: Boolean,
+    onTransport: (String) -> Unit,
     onToggle: (String) -> Unit,
     onSelectAll: (Boolean) -> Unit
 ) {
     val candidates = data.rrCandidates
-    val chosen = data.rrNodes.map { it.key }.toSet()
+    val chosen = data.rrWorkers.map { it.id }.toSet()
 
     Card(
         Modifier.fillMaxWidth(),
@@ -32,6 +35,18 @@ fun RoundRobinCard(
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             if (!supported) Note(stringResource(R.string.rr_unsupported), error = true)
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    HopUriBuilder.TRANSPORT_WS to "WebSocket",
+                    HopUriBuilder.TRANSPORT_XHTTP to "XHTTP"
+                ).forEach { (transport, label) ->
+                    FilterChip(
+                        selected = data.rrTransport == transport,
+                        onClick = { onTransport(transport) },
+                        label = { Text(label) }
+                    )
+                }
+            }
             if (candidates.isEmpty()) {
                 Note(stringResource(R.string.rr_no_nodes), error = true)
             } else {
@@ -40,8 +55,8 @@ fun RoundRobinCard(
                     data.rrAll
                 ) { onSelectAll(!data.rrAll) }
                 HorizontalDivider()
-                candidates.forEach { node ->
-                    CheckRow(node.label, node.key in chosen) { onToggle(node.key) }
+                candidates.forEach { worker ->
+                    CheckRow(worker.name, worker.id in chosen) { onToggle(worker.id) }
                 }
                 if (chosen.size < RR_MIN_NODES) Note(stringResource(R.string.rr_need_two), error = true)
                 Note(stringResource(R.string.rr_help))

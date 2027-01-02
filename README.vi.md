@@ -22,7 +22,7 @@ Mã nguồn Worker nằm trong `worker/`. Bản build Gradle tự đóng gói n�
 - Triển khai Worker ngay trên điện thoại bằng Cloudflare API token.
 - Kết nối và ngắt kết nối bằng một chạm, hiển thị trạng thái trực tiếp.
 - Thêm node vào Magic V2Ray hoặc sao chép link `vless://`.
-- Chế độ round robin: chọn một số hoặc tất cả node (mỗi Worker có WebSocket và XHTTP) để chia lần lượt kết nối. Cần Control API cấp 3.
+- Chế độ round robin: chọn WebSocket hoặc XHTTP, rồi chọn một số hoặc tất cả Worker để chia lần lượt kết nối. Cần Control API cấp 3.
 - Tùy chỉnh địa chỉ máy chủ (domain hoặc IP) và Spoof SNI.
 - Giao diện tiếng Anh và tiếng Việt.
 

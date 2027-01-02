@@ -57,7 +57,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
 
     val roundRobin = data.roundRobin && selected != null
     val ready = connection.magicInstalled && connection.magicApiLevel >= 2
-    val canConnect = if (roundRobin) connection.magicPolicyGroup && data.rrNodes.size >= RR_MIN_NODES
+    val canConnect = if (roundRobin) connection.magicPolicyGroup && data.rrWorkers.size >= RR_MIN_NODES
         else vless != null
 
     Scaffold(
@@ -138,8 +138,9 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
                 RoundRobinCard(
                     data = data,
                     supported = !connection.magicInstalled || connection.magicPolicyGroup,
-                    onToggle = viewModel::toggleRrNode,
-                    onSelectAll = viewModel::selectAllRrNodes
+                    onTransport = viewModel::setRrTransport,
+                    onToggle = viewModel::toggleRrWorker,
+                    onSelectAll = viewModel::selectAllRrWorkers
                 )
             }
 
