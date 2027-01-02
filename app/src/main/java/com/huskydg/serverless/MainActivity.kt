@@ -5,7 +5,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -16,6 +33,7 @@ import com.huskydg.serverless.ui.onboarding.AddWorkerScreen
 import com.huskydg.serverless.ui.onboarding.IntroScreen
 import com.huskydg.serverless.ui.settings.SettingsScreen
 import com.huskydg.serverless.ui.theme.ServerlessTheme
+import com.huskydg.serverless.ui.workers.WorkersScreen
 
 private object Routes {
     const val ONBOARD_INTRO = "onboard_intro"
@@ -23,6 +41,7 @@ private object Routes {
     const val ONBOARD_TOKEN = "onboard_token"
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val WORKERS = "workers"
     const val ADD_WORKER = "add_worker"
     const val ADD_SUB = "add_sub"
 }
@@ -44,9 +63,15 @@ class MainActivity : ComponentActivity() {
                 }
                 val navController = rememberNavController()
 
+                val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+
+                Scaffold(bottomBar = { BottomBar(navController, currentRoute) }) { padding ->
                 NavHost(
                     navController = navController,
-                    startDestination = startRoute
+                    startDestination = startRoute,
+                    // Each screen handles the top inset itself; this only keeps clear of the bar.
+                    modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
+                        .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))
                 ) {
                     composable(Routes.ONBOARD_INTRO) {
                         IntroScreen(onNext = { navController.navigate(Routes.ONBOARD_CHAIN) })
@@ -66,35 +91,61 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable(Routes.HOME) {
-                        HomeScreen(
+                        HomeScreen(viewModel = viewModel, onOpenWorkers = { navController.openTab(Routes.WORKERS) })
+                    }
+                    composable(Routes.WORKERS) {
+                        WorkersScreen(
                             viewModel = viewModel,
-                            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                             onAddWorker = { navController.navigate(Routes.ADD_WORKER) },
                             onAddSub = { navController.navigate(Routes.ADD_SUB) }
                         )
                     }
                     composable(Routes.SETTINGS) {
-                        SettingsScreen(
-                            viewModel = viewModel,
-                            onBack = { navController.popBackStack() }
-                        )
+                        SettingsScreen(viewModel = viewModel)
                     }
                     listOf(Routes.ADD_WORKER to false, Routes.ADD_SUB to true).forEach { (route, isSub) ->
                         composable(route) {
                             AddWorkerScreen(
                                 viewModel = viewModel,
                                 isSub = isSub,
-                                onDone = { navController.popBackStack(Routes.HOME, inclusive = false) },
-                                onBack = { navController.popBackStack(Routes.HOME, inclusive = false) }
+                                onDone = { navController.popBackStack(route, inclusive = true) },
+                                onBack = { navController.popBackStack(route, inclusive = true) }
                             )
                         }
                     }
+                }
                 }
             }
         }
     }
 }
 
-private fun navigateReplacingStack(nav: NavHostController, route: String) {
-    nav.navigate(route) { popUpTo(0) }
+/** Shown on the three main screens only, not during onboarding or while adding a Worker. */
+@Composable
+private fun BottomBar(navController: NavHostController, currentRoute: String?) {
+    val tabs = listOf(
+        Triple(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
+        Triple(Routes.WORKERS, R.string.nav_workers, Icons.Filled.Dns),
+        Triple(Routes.SETTINGS, R.string.settings, Icons.Filled.Settings)
+    )
+    if (tabs.none { it.first == currentRoute }) return
+    NavigationBar {
+        tabs.forEach { (route, label, icon) ->
+            NavigationBarItem(
+                selected = route == currentRoute,
+                onClick = { navController.openTab(route) },
+                icon = { Icon(icon, null) },
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
+}
+
+/** Switches tabs without piling them up; Back from any tab returns to Home. */
+private fun NavHostController.openTab(route: String) {
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }

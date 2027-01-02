@@ -4,11 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
@@ -22,10 +21,15 @@ import com.huskydg.serverless.ui.NewUuidOption
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: ServerlessViewModel) {
     val data by viewModel.data.collectAsState()
-    // Nothing to edit once the last Worker is gone.
-    val worker = data.selected ?: return
+    val worker = data.selected
+    if (worker == null) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.no_workers))
+        }
+        return
+    }
     fun update(change: (Worker) -> Worker) = viewModel.updateWorker(worker.id, change)
 
     var name by remember(worker.id) { mutableStateOf(worker.name) }
@@ -54,12 +58,7 @@ fun SettingsScreen(viewModel: ServerlessViewModel, onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.settings)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-                }
-            }
+            title = { Text("${stringResource(R.string.settings)} · ${worker.name}") }
         )
     }) { padding ->
         Column(

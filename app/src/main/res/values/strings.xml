@@ -69,7 +69,6 @@
     <string name="transport_help">XHTTP (packet-up) needs a Worker deployed by this version: redeploy once. Then add the node or copy the link again.</string>
     <string name="new_uuid">Generate a new UUID</string>
     <string name="new_uuid_help">Off keeps the current UUID.</string>
-    <string name="workers_title">Workers</string>
     <string name="no_workers">No Worker yet. Add one to start.</string>
     <string name="add_worker">Add Worker</string>
     <string name="delete_worker">Delete Worker</string>
@@ -98,4 +97,7 @@
     <string name="new_token">Replace API token</string>
     <string name="new_token_help">Applies to every Worker on this account.</string>
     <string name="save">Save</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_workers">Worker manager</string>
+    <string name="current_worker">Current Worker</string>
 </resources>

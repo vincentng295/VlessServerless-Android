@@ -1,4 +1,4 @@
-package com.huskydg.serverless.ui.home
+package com.huskydg.serverless.ui.workers
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*

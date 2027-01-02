@@ -68,7 +68,6 @@
     <string name="transport_help">XHTTP (packet-up) cần Worker được deploy bằng bản này: hãy redeploy một lần. Sau đó thêm lại node hoặc copy lại link.</string>
     <string name="new_uuid">Tạo UUID mới ngẫu nhiên</string>
     <string name="new_uuid_help">Bỏ chọn để giữ UUID hiện tại.</string>
-    <string name="workers_title">Danh sách Worker</string>
     <string name="no_workers">Chưa có Worker nào. Hãy thêm một Worker.</string>
     <string name="add_worker">Thêm Worker</string>
     <string name="delete_worker">Xóa Worker</string>
@@ -97,4 +96,7 @@
     <string name="new_token">Thay API token</string>
     <string name="new_token_help">Áp dụng cho mọi Worker trong tài khoản này.</string>
     <string name="save">Lưu</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_workers">Quản lý Worker</string>
+    <string name="current_worker">Worker đang dùng</string>
 </resources>
