@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.huskydg.serverless.R
 import com.huskydg.serverless.ServerlessViewModel
+import com.huskydg.serverless.data.RR_MIN_NODES
 import com.huskydg.serverless.net.HopUriBuilder
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,7 +55,10 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
         Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
     }
 
+    val roundRobin = data.roundRobin && selected != null
     val ready = connection.magicInstalled && connection.magicApiLevel >= 2
+    val canConnect = if (roundRobin) connection.magicPolicyGroup && data.rrNodes.size >= RR_MIN_NODES
+        else vless != null
 
     Scaffold(
         topBar = {
@@ -83,10 +87,11 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
             PowerDial(
                 compact = compact,
                 connected = connection.connected,
-                enabled = ready && (connection.connected || vless != null),
+                enabled = ready && (connection.connected || canConnect),
                 onClick = {
                     activity?.let {
                         if (connection.connected) viewModel.disconnect(it)
+                        else if (roundRobin) viewModel.connectRoundRobin(it)
                         else selected?.let { worker -> viewModel.connect(it, worker) }
                     }
                 }
@@ -114,6 +119,31 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
             }
 
             if (selected != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !roundRobin,
+                        onClick = { viewModel.setRoundRobin(false) },
+                        label = { Text(stringResource(R.string.mode_single)) }
+                    )
+                    FilterChip(
+                        selected = roundRobin,
+                        onClick = { viewModel.setRoundRobin(true) },
+                        label = { Text("Round robin") }
+                    )
+                }
+            }
+
+            if (roundRobin) {
+                Spacer(Modifier.height(8.dp))
+                RoundRobinCard(
+                    data = data,
+                    supported = !connection.magicInstalled || connection.magicPolicyGroup,
+                    onToggle = viewModel::toggleRrNode,
+                    onSelectAll = viewModel::selectAllRrNodes
+                )
+            }
+
+            if (selected != null && !roundRobin) {
                 Spacer(Modifier.height(16.dp))
                 Card(
                     Modifier.fillMaxWidth(),
@@ -151,29 +181,32 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    if (activity != null && selected != null && !viewModel.importToMagic(activity, selected)) {
-                        Toast.makeText(context, context.getString(R.string.open_failed), Toast.LENGTH_LONG).show()
-                    }
-                },
-                enabled = connection.magicInstalled && settings != null,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Icon(Icons.Filled.AddLink, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.add_to_magic))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { vless?.let { copy(it) } },
-                enabled = vless != null,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Icon(Icons.Filled.ContentCopy, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.copy_link))
+            // A group only exists for the session, so there is no single link to add or copy.
+            if (!roundRobin) {
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = {
+                        if (activity != null && selected != null && !viewModel.importToMagic(activity, selected)) {
+                            Toast.makeText(context, context.getString(R.string.open_failed), Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    enabled = connection.magicInstalled && settings != null,
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Icon(Icons.Filled.AddLink, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.add_to_magic))
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { vless?.let { copy(it) } },
+                    enabled = vless != null,
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Icon(Icons.Filled.ContentCopy, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.copy_link))
+                }
             }
 
         }

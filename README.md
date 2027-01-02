@@ -22,6 +22,7 @@ Worker sources are in `worker/`. The Gradle build bundles them into `app/src/mai
 - Deploys the Worker from your phone using a Cloudflare API token.
 - One-tap connect and disconnect, with live connection state.
 - Adds the node to Magic V2Ray, or copies the `vless://` link.
+- Round robin mode: pick some or all nodes (each Worker on WebSocket and XHTTP) and balance connections between them. Needs Control API level 3.
 - Custom server address (domain or IP) and optional Spoof SNI.
 - English and Vietnamese interface.
 

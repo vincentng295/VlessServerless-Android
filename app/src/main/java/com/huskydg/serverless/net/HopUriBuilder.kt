@@ -1,5 +1,6 @@
 package com.huskydg.serverless.net
 
+import org.json.JSONArray
 import java.net.InetAddress
 import java.net.URLEncoder
 import java.util.regex.Pattern
@@ -96,6 +97,16 @@ object HopUriBuilder {
         }
         val worker = settings.workerDomain?.trim().orEmpty().ifEmpty { address }
         return spoof.takeUnless { it.equals(worker, ignoreCase = true) }
+    }
+
+    /**
+     * Magic V2Ray's `policygroup://` uri (Control API level 3): Xray balances connections between
+     * [members] in turn. The group only exists for the session.
+     */
+    fun buildRoundRobinUri(members: List<String>): String {
+        val list = JSONArray(members).toString()
+        val encoded = URLEncoder.encode(list, "UTF-8").replace("+", "%20")
+        return "policygroup://localhost/?type=roundRobin&members=$encoded"
     }
 
     fun buildHop1Uri(settings: Hop1Settings): String {

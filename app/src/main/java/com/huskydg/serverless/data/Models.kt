@@ -47,6 +47,17 @@ data class Worker(
     }
 }
 
+/** One round robin member: a Worker on one transport. */
+data class RrNode(val worker: Worker, val transport: String) {
+    val key: String get() = "${worker.id}:$transport"
+    val label: String
+        get() = "${worker.name} ${if (transport == HopUriBuilder.TRANSPORT_XHTTP) "XHTTP" else "WS"}"
+}
+
+/** Magic V2Ray's limits for the members of a policygroup:// uri. */
+const val RR_MIN_NODES = 2
+const val RR_MAX_NODES = 256
+
 /** The Worker that serves one subscription listing all relay Workers. */
 data class SubWorker(
     val scriptName: String,
@@ -65,9 +76,34 @@ data class SubWorker(
 data class AppData(
     val workers: List<Worker> = emptyList(),
     val selectedId: String? = null,
-    val sub: SubWorker? = null
+    val sub: SubWorker? = null,
+    /** Connect through a round robin group instead of the selected Worker. */
+    val roundRobin: Boolean = false,
+    /** Use every ready node, including ones added later; [rrKeys] is ignored while on. */
+    val rrAll: Boolean = true,
+    /** Hand-picked [RrNode.key]s. */
+    val rrKeys: Set<String> = emptySet()
 ) {
     val selected: Worker? get() = workers.find { it.id == selectedId } ?: workers.firstOrNull()
+
+    /** Every node that can join the group: ready Workers on both transports. */
+    val rrCandidates: List<RrNode>
+        get() = workers.filter { it.domain != null }.flatMap {
+            listOf(RrNode(it, HopUriBuilder.TRANSPORT_WS), RrNode(it, HopUriBuilder.TRANSPORT_XHTTP))
+        }
+
+    val rrNodes: List<RrNode>
+        get() = rrCandidates.filter { rrAll || it.key in rrKeys }.take(RR_MAX_NODES)
+
+    fun selectAllRr(all: Boolean): AppData = copy(rrAll = all, rrKeys = emptySet())
+
+    fun toggleRr(key: String): AppData {
+        val current = rrNodes.map { it.key }.toSet()
+        val next = if (key in current) current - key else current + key
+        // Ticking the last missing box is the same as "all".
+        val all = rrCandidates.all { it.key in next }
+        return copy(rrAll = all, rrKeys = if (all) emptySet() else next)
+    }
 
     /** True when [scriptName] on [accountId] already belongs to an entry here. */
     fun isNameTaken(accountId: String, scriptName: String): Boolean =
@@ -93,6 +129,7 @@ data class AppData(
             )
         }
         val out = JSONObject().put("workers", list).putOpt("selectedId", selectedId)
+            .put("roundRobin", roundRobin).put("rrAll", rrAll).put("rrKeys", JSONArray(rrKeys.toList()))
         sub?.let { s ->
             out.put(
                 "sub",
@@ -131,7 +168,13 @@ data class AppData(
                     token = s.getString("token"), domain = s.text("domain"), published = s.text("published")
                 )
             }
-            return AppData(workers, root.text("selectedId"), sub)
+            val keys = root.optJSONArray("rrKeys")
+            return AppData(
+                workers, root.text("selectedId"), sub,
+                roundRobin = root.optBoolean("roundRobin", false),
+                rrAll = root.optBoolean("rrAll", true),
+                rrKeys = keys?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+            )
         }
     }
 }

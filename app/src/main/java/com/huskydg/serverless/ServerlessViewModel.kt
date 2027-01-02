@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.huskydg.serverless.data.AppData
+import com.huskydg.serverless.data.RR_MIN_NODES
 import com.huskydg.serverless.data.SecureStore
 import com.huskydg.serverless.data.SubWorker
 import com.huskydg.serverless.data.Worker
@@ -44,6 +45,8 @@ sealed interface UsageState {
 data class ConnectionUi(
     val magicInstalled: Boolean = false,
     val magicApiLevel: Int = 0,
+    /** Magic V2Ray accepts a policygroup:// uri (API level 3). */
+    val magicPolicyGroup: Boolean = false,
     val connected: Boolean = false,
     val sessionName: String = ""
 )
@@ -118,6 +121,7 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     magicInstalled = info.installed,
                     magicApiLevel = info.apiLevel,
+                    magicPolicyGroup = info.has("connect_policygroup"),
                     connected = info.connected,
                     sessionName = info.sessionName
                 )
@@ -326,6 +330,22 @@ class ServerlessViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(activity: Activity, worker: Worker) {
         val uri = worker.linkSettings()?.let { HopUriBuilder.buildHop1Uri(it) } ?: return
         MagicV2Ray.connectByIntent(activity, uri, worker.name)
+    }
+
+    fun setRoundRobin(on: Boolean) = mutate { it.copy(roundRobin = on) }
+
+    fun toggleRrNode(key: String) = mutate { it.toggleRr(key) }
+
+    fun selectAllRrNodes(all: Boolean) = mutate { it.selectAllRr(all) }
+
+    fun connectRoundRobin(activity: Activity) {
+        val members = _data.value.rrNodes.mapNotNull { node ->
+            node.worker.linkSettings(node.transport, node.label)?.let { HopUriBuilder.buildHop1Uri(it) }
+        }
+        if (members.size < RR_MIN_NODES) return
+        MagicV2Ray.connectByIntent(
+            activity, HopUriBuilder.buildRoundRobinUri(members), "Round robin (${members.size})"
+        )
     }
 
     /**

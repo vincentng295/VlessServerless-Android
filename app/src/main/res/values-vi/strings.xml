@@ -99,4 +99,10 @@
     <string name="nav_home">Trang chủ</string>
     <string name="nav_workers">Quản lý Worker</string>
     <string name="current_worker">Worker đang dùng</string>
+    <string name="mode_single">Một node</string>
+    <string name="rr_select_all">Chọn tất cả (%1$d/%2$d)</string>
+    <string name="rr_need_two">Hãy chọn ít nhất 2 node.</string>
+    <string name="rr_no_nodes">Chưa có Worker nào sẵn sàng.</string>
+    <string name="rr_unsupported">Round robin cần Magic V2Ray có API level 3 trở lên.</string>
+    <string name="rr_help">Các kết nối mới lần lượt đi qua những node đã chọn. Thay đổi áp dụng ở lần kết nối sau.</string>
 </resources>

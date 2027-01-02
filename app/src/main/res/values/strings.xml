@@ -100,4 +100,10 @@
     <string name="nav_home">Home</string>
     <string name="nav_workers">Worker manager</string>
     <string name="current_worker">Current Worker</string>
+    <string name="mode_single">Single node</string>
+    <string name="rr_select_all">Select all (%1$d/%2$d)</string>
+    <string name="rr_need_two">Select at least 2 nodes.</string>
+    <string name="rr_no_nodes">No ready Worker yet.</string>
+    <string name="rr_unsupported">Round robin needs Magic V2Ray with API level 3 or later.</string>
+    <string name="rr_help">New connections take the selected nodes in turn. Changes apply on the next connect.</string>
 </resources>
