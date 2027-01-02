@@ -70,6 +70,18 @@ fun WorkersScreen(viewModel: ServerlessViewModel, onAddWorker: () -> Unit, onAdd
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.nav_workers), fontWeight = FontWeight.SemiBold) },
                 actions = {
+                    IconButton(onClick = onAddWorker, enabled = !deployState.busy) {
+                        Icon(Icons.Filled.Add, stringResource(R.string.add_worker))
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.clearResults()
+                            confirmDelete = true
+                        },
+                        enabled = selected != null && !deployState.busy
+                    ) {
+                        Icon(Icons.Filled.Delete, stringResource(R.string.delete_worker))
+                    }
                     IconButton(onClick = { viewModel.refreshUsage() }) {
                         Icon(Icons.Filled.Refresh, stringResource(R.string.refresh_usage))
                     }
@@ -86,23 +98,6 @@ fun WorkersScreen(viewModel: ServerlessViewModel, onAddWorker: () -> Unit, onAdd
             data.workers.forEach { worker ->
                 WorkerCard(worker, worker.id == selected?.id, usage[worker.accountId]) { viewModel.select(worker.id) }
                 Spacer(Modifier.height(8.dp))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddWorker, enabled = !deployState.busy, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Add, null)
-                    Text(stringResource(R.string.add_worker))
-                }
-                OutlinedButton(
-                    onClick = {
-                        viewModel.clearResults()
-                        confirmDelete = true
-                    },
-                    enabled = selected != null && !deployState.busy,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.Remove, null)
-                    Text(stringResource(R.string.delete_worker))
-                }
             }
             if (deployState.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
 
