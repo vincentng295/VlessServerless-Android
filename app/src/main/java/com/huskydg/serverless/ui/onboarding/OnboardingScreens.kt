@@ -1,5 +1,6 @@
 package com.huskydg.serverless.ui.onboarding
 
+import com.huskydg.serverless.ui.readableWidth
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -27,13 +28,13 @@ import java.util.UUID
 
 @Composable
 fun IntroScreen(onNext: () -> Unit) {
-    Scaffold(bottomBar = {
-        Box(Modifier.fillMaxWidth().padding(24.dp)) {
+    Scaffold(contentWindowInsets = WindowInsets.statusBars, bottomBar = {
+        Box(Modifier.fillMaxWidth().readableWidth().padding(24.dp)) {
             Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.next)) }
         }
     }) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).readableWidth().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -52,12 +53,12 @@ fun IntroScreen(onNext: () -> Unit) {
 
 @Composable
 fun ChainExplainScreen(onNext: () -> Unit) {
-    Scaffold(bottomBar = {
-        Box(Modifier.fillMaxWidth().padding(24.dp)) {
+    Scaffold(contentWindowInsets = WindowInsets.statusBars, bottomBar = {
+        Box(Modifier.fillMaxWidth().readableWidth().padding(24.dp)) {
             Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.next)) }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).readableWidth().padding(24.dp)) {
             Text(stringResource(R.string.how_it_works), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             ChainStep(1, stringResource(R.string.phone), stringResource(R.string.phone_desc))
@@ -138,7 +139,7 @@ fun AddWorkerScreen(viewModel: ServerlessViewModel, isSub: Boolean, onDone: () -
     LaunchedEffect(Unit) { if (!state.busy) viewModel.clearResults() }
     LaunchedEffect(state) { if (started && state is DeployState.Done) onDone() }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
         TopAppBar(
             title = { Text(stringResource(if (isSub) R.string.add_sub else R.string.add_worker)) },
             navigationIcon = {
@@ -152,7 +153,7 @@ fun AddWorkerScreen(viewModel: ServerlessViewModel, isSub: Boolean, onDone: () -
     }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(24.dp),
+                .verticalScroll(rememberScrollState()).readableWidth().padding(24.dp),
         ) {
             if (isSub) {
                 Text(stringResource(R.string.sub_help), style = MaterialTheme.typography.bodyMedium)

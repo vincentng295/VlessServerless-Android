@@ -1,5 +1,6 @@
 package com.huskydg.serverless.ui.home
 
+import com.huskydg.serverless.ui.isWideScreen
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -44,6 +45,7 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
     val selected = data.selected
     val settings = selected?.linkSettings()
     val vless = settings?.let { HopUriBuilder.buildHop1Uri(it) }
+    val wide = isWideScreen()
     // Short screens (large display size) get a smaller dial and tighter gaps.
     val compact = LocalConfiguration.current.screenHeightDp < 760
     var showUuid by remember { mutableStateOf(false) }
@@ -61,17 +63,14 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
         else vless != null
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("VLESS Serverless", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        val status: @Composable ColumnScope.() -> Unit = {
             if (!ready) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Text(
@@ -112,7 +111,8 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
-
+        }
+        val details: @Composable ColumnScope.() -> Unit = {
             if (selected == null) {
                 Text(stringResource(R.string.no_workers), textAlign = TextAlign.Center)
                 Button(onClick = onOpenWorkers) { Text(stringResource(R.string.nav_workers)) }
@@ -209,7 +209,36 @@ fun HomeScreen(viewModel: ServerlessViewModel, onOpenWorkers: () -> Unit) {
                     Text(stringResource(R.string.copy_link))
                 }
             }
+        }
 
+        if (wide) {
+            Row(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = status
+                )
+                Column(
+                    Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = details
+                )
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                status()
+                details()
+            }
         }
     }
 }

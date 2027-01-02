@@ -1,5 +1,21 @@
 package com.huskydg.serverless
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.huskydg.serverless.ui.isWideScreen
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -65,13 +81,26 @@ class MainActivity : ComponentActivity() {
 
                 val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
-                Scaffold(bottomBar = { BottomBar(navController, currentRoute) }) { padding ->
+                val wide = isWideScreen()
+                val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+                Scaffold(bottomBar = { if (!wide) BottomBar(navController, currentRoute) }) { padding ->
+                // The NavHost keeps its place in this Row, so rotating does not reset the screens.
+                Row(
+                    Modifier.padding(bottom = padding.calculateBottomPadding())
+                        .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))
+                ) {
+                if (wide) SideRail(navController, currentRoute)
+                val rail = wide && tabs.any { it.first == currentRoute }
                 NavHost(
                     navController = navController,
                     startDestination = startRoute,
-                    // Each screen handles the top inset itself; this only keeps clear of the bar.
-                    modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
-                        .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))
+                    // Screens handle the top inset; this keeps clear of side bars and cutouts.
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .consumeWindowInsets(if (rail) sides.only(WindowInsetsSides.Start) else WindowInsets(0, 0, 0, 0))
+                        .windowInsetsPadding(
+                            sides.only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     composable(Routes.ONBOARD_INTRO) {
                         IntroScreen(onNext = { navController.navigate(Routes.ONBOARD_CHAIN) })
@@ -115,19 +144,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
+                }
             }
         }
     }
 }
 
+private val tabs = listOf(
+    Triple(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
+    Triple(Routes.WORKERS, R.string.nav_workers, Icons.Filled.Dns),
+    Triple(Routes.SETTINGS, R.string.settings, Icons.Filled.Settings)
+)
+
 /** Shown on the three main screens only, not during onboarding or while adding a Worker. */
 @Composable
 private fun BottomBar(navController: NavHostController, currentRoute: String?) {
-    val tabs = listOf(
-        Triple(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
-        Triple(Routes.WORKERS, R.string.nav_workers, Icons.Filled.Dns),
-        Triple(Routes.SETTINGS, R.string.settings, Icons.Filled.Settings)
-    )
     if (tabs.none { it.first == currentRoute }) return
     NavigationBar {
         tabs.forEach { (route, label, icon) ->
@@ -136,6 +167,23 @@ private fun BottomBar(navController: NavHostController, currentRoute: String?) {
                 onClick = { navController.openTab(route) },
                 icon = { Icon(icon, null) },
                 label = { Text(stringResource(label)) }
+            )
+        }
+    }
+}
+
+/** The wide screen form of [BottomBar]. */
+@Composable
+private fun SideRail(navController: NavHostController, currentRoute: String?) {
+    if (tabs.none { it.first == currentRoute }) return
+    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        tabs.forEach { (route, label, icon) ->
+            NavigationRailItem(
+                selected = route == currentRoute,
+                onClick = { navController.openTab(route) },
+                icon = { Icon(icon, null) },
+                label = { Text(stringResource(label), textAlign = TextAlign.Center) },
+                modifier = Modifier.widthIn(max = 96.dp)
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.huskydg.serverless.ui.workers
 
+import com.huskydg.serverless.ui.isWideScreen
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -65,7 +66,10 @@ fun WorkersScreen(viewModel: ServerlessViewModel, onAddWorker: () -> Unit, onAdd
         Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
     }
 
+    val wide = isWideScreen()
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.nav_workers), fontWeight = FontWeight.SemiBold) },
@@ -89,19 +93,15 @@ fun WorkersScreen(viewModel: ServerlessViewModel, onAddWorker: () -> Unit, onAdd
             )
         }
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        val list: @Composable ColumnScope.() -> Unit = {
             if (data.workers.isEmpty()) Text(stringResource(R.string.no_workers))
             data.workers.forEach { worker ->
                 WorkerCard(worker, worker.id == selected?.id, usage[worker.accountId]) { viewModel.select(worker.id) }
                 Spacer(Modifier.height(8.dp))
             }
             if (deployState.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-
-            HorizontalDivider(Modifier.padding(vertical = 24.dp))
+        }
+        val subscription: @Composable ColumnScope.() -> Unit = {
             Text(
                 stringResource(R.string.sub_title),
                 Modifier.fillMaxWidth(),
@@ -147,22 +147,48 @@ fun WorkersScreen(viewModel: ServerlessViewModel, onAddWorker: () -> Unit, onAdd
                     ) { Text(stringResource(R.string.delete)) }
                 }
             }
+        }
 
-            if (confirmDelete && selected != null) {
-                DeleteDialog(
-                    selected.scriptName, deleting, deleteError,
-                    onDelete = { viewModel.deleteWorker(selected.id, it) },
-                    onDismiss = { confirmDelete = false }
-                )
-            }
-            data.sub?.let {
-                if (confirmDeleteSub) {
-                    DeleteDialog(
-                        it.scriptName, deleting, deleteError,
-                        onDelete = { localOnly -> viewModel.deleteSub(localOnly) },
-                        onDismiss = { confirmDeleteSub = false }
+        if (wide) {
+            Row(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                listOf(list, subscription).forEach { pane ->
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        content = pane
                     )
                 }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                list()
+                HorizontalDivider(Modifier.padding(vertical = 24.dp))
+                subscription()
+            }
+        }
+
+        if (confirmDelete && selected != null) {
+            DeleteDialog(
+                selected.scriptName, deleting, deleteError,
+                onDelete = { viewModel.deleteWorker(selected.id, it) },
+                onDismiss = { confirmDelete = false }
+            )
+        }
+        data.sub?.let {
+            if (confirmDeleteSub) {
+                DeleteDialog(
+                    it.scriptName, deleting, deleteError,
+                    onDelete = { localOnly -> viewModel.deleteSub(localOnly) },
+                    onDismiss = { confirmDeleteSub = false }
+                )
             }
         }
     }

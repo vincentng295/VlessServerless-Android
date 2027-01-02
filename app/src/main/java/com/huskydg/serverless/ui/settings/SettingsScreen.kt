@@ -1,5 +1,6 @@
 package com.huskydg.serverless.ui.settings
 
+import com.huskydg.serverless.ui.readableWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,14 +57,14 @@ fun SettingsScreen(viewModel: ServerlessViewModel) {
 
     val isIp = remember(address) { HopUriBuilder.isIpLiteral(address) }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
         TopAppBar(
             title = { Text("${stringResource(R.string.settings)} · ${worker.name}") }
         )
     }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(20.dp)
+                .verticalScroll(rememberScrollState()).readableWidth().padding(20.dp)
         ) {
 
             Text(stringResource(R.string.server_address_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
