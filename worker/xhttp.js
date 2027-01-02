@@ -7,6 +7,9 @@ const STATE_CLOSED = 3;
 const MAX_PENDING = 30;
 // How long a session may wait for its download request.
 const ATTACH_TIMEOUT_MS = 30_000;
+// A session with no data in either direction for this long is closed, so it stops holding the
+// Durable Object (and its duration meter) open.
+const IDLE_TIMEOUT_MS = 180_000;
 
 // Sent to clients as the link's "extra"; keep in step with XHTTP_EXTRA in HopUriBuilder.kt.
 export const XHTTP_EXTRA = {
@@ -42,10 +45,20 @@ export function openPacketChannel() {
   let attached = false;
   let state = STATE_OPEN;
 
+  let lastActivity = Date.now();
+  let idleTimer;
+  // One timer that re-arms itself, instead of a new timer for every chunk.
+  const checkIdle = () => {
+    const left = lastActivity + IDLE_TIMEOUT_MS - Date.now();
+    if (left <= 0) return close();
+    idleTimer = setTimeout(checkIdle, left);
+  };
+
   const close = () => {
     if (state !== STATE_OPEN) return;
     state = STATE_CLOSED;
     clearTimeout(attachTimer);
+    clearTimeout(idleTimer);
     pending.clear();
     writer.close().catch(() => {});
     listeners.close.forEach((f) => f({}));
@@ -74,12 +87,14 @@ export function openPacketChannel() {
     addEventListener: (type, f) => listeners[type].push(f),
     send(chunk) {
       if (state !== STATE_OPEN) return Promise.resolve();
+      lastActivity = Date.now();
       return writer.write(chunk).catch(close);
     },
     close,
     async push(seq, data) {
       if (state !== STATE_OPEN) return false;
       if (seq < nextSeq) return true;
+      if (data.byteLength > 0) lastActivity = Date.now();
       pending.set(seq, data);
       if (pending.size > MAX_PENDING) {
         close();
@@ -94,6 +109,8 @@ export function openPacketChannel() {
       if (attached || state !== STATE_OPEN) return new Response(null, { status: 409 });
       attached = true;
       clearTimeout(attachTimer);
+      lastActivity = Date.now();
+      checkIdle();
       return new Response(pipe.readable, {
         status: 200,
         headers: {

@@ -10,6 +10,10 @@ const DEFAULT_UPSTREAM_NODES = [
 const FALLBACK_PATH = '/download';
 const FALLBACK_SITE = 'https://www.wikipedia.org/';
 const BUFFER_CAP = 16 * 1024;
+// Duration is billed per active object, so all XHTTP sessions share one.
+const SESSION_HUB = 'hub';
+// Finished session IDs remembered so that a late upload cannot reopen one.
+const MAX_CLOSED_IDS = 1000;
 const STATE_OPEN = 1;
 const DECODER = new TextDecoder();
 
@@ -60,7 +64,7 @@ export default {
     // XHTTP packet-up: GET <route>/<session> downloads, POST <route>/<session>/<seq> uploads.
     const packet = !isWs && parsePacketRoute(request.method, currentRoute, baseRoute);
     if (packet) {
-      const stub = env.SESSIONS.get(env.SESSIONS.idFromName(packet.session));
+      const stub = env.SESSIONS.get(env.SESSIONS.idFromName(SESSION_HUB));
       return stub.fetch(request);
     }
 
@@ -85,11 +89,12 @@ export default {
   },
 };
 
-// One XHTTP session: the TCP socket lives here, so every request of the session must reach it.
+// All XHTTP sessions: each TCP socket lives here, so every request of a session must reach it.
 export class Session {
   constructor(state, env) {
     this.env = env;
-    this.channel = null;
+    this.channels = new Map();
+    this.closed = new Set();
   }
 
   async fetch(request) {
@@ -99,18 +104,28 @@ export class Session {
     const packet = parsePacketRoute(request.method, path, baseRoute);
     if (!packet) return new Response(null, { status: 404 });
 
-    if (!this.channel || this.channel.readyState !== STATE_OPEN) {
-      // A late upload must not reopen a finished session.
-      if (this.channel) return new Response(null, { status: 410 });
-      this.channel = openPacketChannel();
+    const id = packet.session;
+    let channel = this.channels.get(id);
+    if (!channel) {
+      if (this.closed.has(id)) return new Response(null, { status: 410 });
+      channel = openPacketChannel();
+      this.channels.set(id, channel);
+      channel.addEventListener('close', () => this.forget(id));
       const rawId = String(env.APP_KEY || DEFAULT_ID).trim();
-      relay(this.channel, request, env, parseUuidBytes(rawId), '');
+      relay(channel, request, env, parseUuidBytes(rawId), '');
     }
 
-    if (packet.seq === null) return withPadding(this.channel.attach());
+    if (packet.seq === null) return withPadding(channel.attach());
     const data = new Uint8Array(await request.arrayBuffer());
-    const accepted = await this.channel.push(packet.seq, data);
+    const accepted = await channel.push(packet.seq, data);
     return withPadding(new Response(null, { status: accepted ? 200 : 410 }));
+  }
+
+  forget(id) {
+    this.channels.delete(id);
+    this.closed.add(id);
+    // A Set iterates in insertion order, so the first entry is the oldest.
+    if (this.closed.size > MAX_CLOSED_IDS) this.closed.delete(this.closed.values().next().value);
   }
 }
 
@@ -347,6 +362,7 @@ function makeInboundStream(sock, earlyHeader) {
         }
       });
       sock.addEventListener('close', () => {
+        resume?.();
         if (stopped) return;
         stopped = true;
         try {
